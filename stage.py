@@ -19,6 +19,7 @@ MINT="#53ddff"
 RED="#ff7485"
 PURPLE="#bfabff"
 INK="#10241e"
+NEUTRAL="#6f8fc4"
 
 
 def blend(a,b,t):
@@ -205,7 +206,8 @@ class Stage:
         self.flow.aim(p.pos,clock)
         layout=(c.factor,c.offset,p.fullscreen,p.hard,p.octave,p.palette,p.program,
                 p.shift_down,p.sustain_latched,p.metronome,p.bpm,p.speed,p.loop_a,p.loop_b,
-                p.autoplay,p.auto_done,p.loading,
+                p.autoplay,p.auto_done,p.show_note_letters,p.show_key_letters,
+                p.show_pitch_names,p.show_colors,p.loading,
                 p.filename,id(p.song),p.index,p.track_index,p.partner,p.want_lights,
                 p.restarting,p.audio,str(p.lights.status) if p.lights else "",self.menu)
         rebuild=self.layout!=layout
@@ -431,6 +433,9 @@ class Stage:
                 self.dot(x+234,y+19,MINT)
             self.hit(x+10,y,244,38,lambda fn=fn:self.run_action(fn))
 
+    def tint(self,k):
+        return self.p.palette[int(k in hands.RIGHT_KEYS)] if self.p.show_colors else NEUTRAL
+
     def waterfall(self):
         p,c=self.p,self.c
         value=self.flow.sample(perf_counter())
@@ -454,13 +459,14 @@ class Stage:
                 repeated=pos+1<len(p.song) and k in p.song[pos+1]
                 size=REPEAT_HEIGHT if repeated else (62,74,82)[(pos+ord(k))%3]
                 size=next(h for h in (82,74,62,52,44,36,30) if h<=size and h<=y-ceiling)
-                tint=PURPLE if pos==p.pos and k in p.fresh else p.palette[int(k in hands.RIGHT_KEYS)]
+                tint=PURPLE if pos==p.pos and k in p.fresh else self.tint(k)
                 style=(size,tint)
                 if self.notes.get(key)!=style:
                     self.images.remove(tag)
                     self.images.draw(x,y-size/2,fx.bar,size,tint,False,tags=tag)
-                    letter=self.text(x,y-18,k,18,"#ffffff","center",True)
-                    c.addtag_withtag(tag,letter)
+                    if p.show_note_letters:
+                        letter=self.text(x,y-18,k,18,"#ffffff","center",True)
+                        c.addtag_withtag(tag,letter)
                     self.notes[key]=style
                 else:
                     c.move(tag,0,(y-self.positions[key])*c.factor)
@@ -474,7 +480,7 @@ class Stage:
             self.spark_state=sparks
             self.images.remove("sparks")
             for k in now:
-                tint=PURPLE if k in p.fresh else p.palette[int(k in hands.RIGHT_KEYS)]
+                tint=PURPLE if k in p.fresh else self.tint(k)
                 self.images.draw(self.keys[k][0],STRIKE,fx.spark,tint,tags="sparks")
             for k in now:
                 c.tag_raise(f"n{p.pos}{k}")
@@ -489,7 +495,7 @@ class Stage:
     def keyboard(self,now,rebuild):
         p=self.p
         for k,(x,y,w,h) in self.keys.items():
-            tint=p.palette[int(k in hands.RIGHT_KEYS)]
+            tint=self.tint(k)
             held=k in p.held
             if k==p.wrong:
                 color=RED
@@ -504,7 +510,7 @@ class Stage:
             if rebuild:
                 self.hit(x-w/2,y-h/2,w,h+5,lambda key=k:p.click(key))
             note=pitch_name(p.pitch(k))
-            style=(color,held,note)
+            style=(color,held,note,p.show_key_letters,p.show_pitch_names)
             if self.key_styles.get(k)==style:
                 continue
             self.key_styles[k]=style
@@ -513,8 +519,11 @@ class Stage:
             y+=3 if held else 0
             self.images.draw(x,y,fx.cap,w,h,color,tags=tag)
             ink="#03132e" if color and min(hands.rgb(color))>182 else TEXT
-            name=self.text(x,y-8 if p.hard else y-14,k,27 if p.hard else 33,ink,"center",True)
-            pitch=self.text(x,y+16 if p.hard else y+23,note,13 if p.hard else 15,
-                            ink if color else "#c0d1ec","center")
-            for item in (name,pitch):
+            items=[]
+            if p.show_key_letters:
+                items.append(self.text(x,y-8 if p.hard else y-14,k,27 if p.hard else 33,ink,"center",True))
+            if p.show_pitch_names:
+                items.append(self.text(x,y+16 if p.hard else y+23,note,13 if p.hard else 15,
+                                       ink if color else "#c0d1ec","center"))
+            for item in items:
                 self.c.addtag_withtag(tag,item)

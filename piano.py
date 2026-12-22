@@ -76,6 +76,10 @@ class Piano:
         self.max_combo=0
         self.start_time=perf_counter()
         self.elapsed=0.0
+        self.show_note_letters=True
+        self.show_key_letters=True
+        self.show_pitch_names=True
+        self.show_colors=True
         self.send_program()
         self.held=set()
         self.playing={}
@@ -263,6 +267,13 @@ class Piano:
         if total==0:
             return 100
         return max(0,round(100*total/(total+max(0,getattr(self,"errors",0)))))
+
+    HINTS=("show_note_letters","show_key_letters","show_pitch_names","show_colors")
+
+    def set_hint(self,name,value):
+        if name in self.HINTS:
+            setattr(self,name,bool(value))
+            self.draw()
 
     def autoplay_interval(self):
         return max(80,round(1000*STEP_SECONDS/self.speed))

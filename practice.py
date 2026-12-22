@@ -18,7 +18,7 @@ def song_title(app):
 def settings(app):
     """Practice panel: speed, A-B loop and jumping to a section."""
     popup=tk.Toplevel(app.root)
-    popup.title("练习设置 · 速度与循环")
+    popup.title("练习设置 · 速度 / 循环 / 提示")
     popup.resizable(False,False)
     popup.transient(app.root)
     popup.configure(bg=BG,padx=22,pady=18)
@@ -88,12 +88,25 @@ def settings(app):
         b=tk.Button(loop_row,text=text,command=fn,relief="flat",padx=8,pady=5,bg=BUTTON,fg="white")
         b.pack(side="left",padx=3)
         loop_buttons.append(b)
-    status.grid(row=3,column=0,columnspan=2,sticky="w",pady=(0,10))
+    status.grid(row=4,column=0,columnspan=2,sticky="w",pady=(0,10))
+
+    # Hints (remove aids gradually)
+    tk.Label(popup,text="提示",bg=BG,fg="white",font=("Microsoft YaHei UI",11)).grid(row=3,column=0,sticky="nw",pady=6)
+    hint_row=tk.Frame(popup,bg=BG)
+    hint_row.grid(row=3,column=1,sticky="w",pady=6)
+    for i,(name,label) in enumerate([("show_note_letters","落音字母"),("show_key_letters","键帽字母"),
+                                     ("show_pitch_names","音名"),("show_colors","手色")]):
+        var=tk.BooleanVar(value=bool(getattr(app,name,True)))
+        cb=tk.Checkbutton(hint_row,text=label,variable=var,
+                          command=lambda n=name,v=var:app.set_hint(n,v.get()),
+                          bg=BG,fg="white",selectcolor="#112858",activebackground=BG,activeforeground="white",
+                          highlightthickness=0,font=("Microsoft YaHei UI",10))
+        cb.grid(row=i//2,column=i%2,sticky="w",padx=(0,16),pady=2)
 
     # Section list
-    tk.Label(popup,text="段落",bg=BG,fg="white",font=("Microsoft YaHei UI",11)).grid(row=4,column=0,sticky="nw",pady=6)
+    tk.Label(popup,text="段落",bg=BG,fg="white",font=("Microsoft YaHei UI",11)).grid(row=5,column=0,sticky="nw",pady=6)
     body=tk.Frame(popup,bg=BG)
-    body.grid(row=4,column=1,sticky="ew",pady=6)
+    body.grid(row=5,column=1,sticky="ew",pady=6)
     scroll=tk.Scrollbar(body)
     scroll.pack(side="right",fill="y")
     choices=tk.Listbox(body,height=10,width=34,bg="#112858",fg="white",selectbackground=ACCENT,
@@ -120,7 +133,7 @@ def settings(app):
     choices.bind("<Double-Button-1>",jump_selected)
 
     foot=tk.Frame(popup,bg=BG)
-    foot.grid(row=5,column=0,columnspan=2,sticky="ew",pady=(16,0))
+    foot.grid(row=6,column=0,columnspan=2,sticky="ew",pady=(16,0))
     jump=tk.Button(foot,text="从所选组开始",command=jump_selected,relief="flat",padx=12,pady=5,
                    bg=ACCENT,fg="black",state="normal" if song else "disabled")
     jump.pack(side="left",padx=3)

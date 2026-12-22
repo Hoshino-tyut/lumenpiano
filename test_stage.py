@@ -376,6 +376,13 @@ class StageTests(unittest.TestCase):
         choices=next(w for w in widgets(dlg) if isinstance(w,tk.Listbox))
         choices.selection_clear(0,"end")
         choices.selection_set(2)
+        checks={w.cget("text"):w for w in widgets(dlg) if isinstance(w,tk.Checkbutton)}
+        checks["落音字母"].invoke()
+        self.root.update()
+        self.assertFalse(p.show_note_letters)
+        checks["落音字母"].invoke()
+        self.root.update()
+        self.assertTrue(p.show_note_letters)
         buttons["从所选组开始"].invoke()
         self.root.update()
         self.assertEqual(p.pos,2)
@@ -389,6 +396,35 @@ class StageTests(unittest.TestCase):
         buttons2["关闭"].invoke()
         self.root.update()
         self.assertEqual([w for w in self.root.winfo_children() if isinstance(w,tk.Toplevel)],[])
+
+    def test_hint_toggles(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        for k in "DJ":
+            self.assertEqual(len(p.canvas.find_withtag("n0"+k)),2)
+            self.assertEqual(len(p.canvas.find_withtag("cap"+k)),3)
+        self.assertEqual(p.stage.notes[0,"D"][1],p.palette[0])
+        p.set_hint("show_note_letters",False)
+        self.root.update()
+        for k in "DJ":
+            self.assertEqual(len(p.canvas.find_withtag("n0"+k)),1)
+            self.assertEqual(len(p.canvas.find_withtag("cap"+k)),3)
+        p.set_hint("show_key_letters",False)
+        self.root.update()
+        self.assertEqual(len(p.canvas.find_withtag("capD")),2)
+        p.set_hint("show_pitch_names",False)
+        self.root.update()
+        self.assertEqual(len(p.canvas.find_withtag("capD")),1)
+        p.set_hint("show_colors",False)
+        self.root.update()
+        self.assertEqual(p.stage.notes[0,"D"][1],"#6f8fc4")
+        self.assertEqual(p.stage.key_styles["D"][0],"#6f8fc4")
+        for name in ("show_colors","show_note_letters","show_key_letters","show_pitch_names"):
+            p.set_hint(name,True)
+        self.root.update()
+        self.assertEqual(len(p.canvas.find_withtag("n0D")),2)
+        self.assertEqual(len(p.canvas.find_withtag("capD")),3)
 
     def test_result_card_and_autoplay_controls(self):
         p=self.app
