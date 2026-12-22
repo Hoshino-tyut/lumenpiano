@@ -348,3 +348,44 @@ class StageTests(unittest.TestCase):
         self.root.update()
         self.click(898,665)
         self.assertIsNotNone(p.count_job)
+
+    def test_practice_dialog(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        self.click(356,23)
+        self.root.update()
+        dlg=next(w for w in self.root.winfo_children() if isinstance(w,tk.Toplevel))
+        def widgets(w):
+            for child in w.winfo_children():
+                yield child
+                yield from widgets(child)
+        buttons={w.cget("text"):w for w in widgets(dlg) if isinstance(w,tk.Button)}
+        buttons["0.5×"].invoke()
+        self.root.update()
+        self.assertEqual(p.speed,0.5)
+        p.pos=2
+        buttons["设 A（当前）"].invoke()
+        self.root.update()
+        self.assertEqual((p.loop_a,p.loop_b),(2,None))
+        p.pos=4
+        buttons["设 B（当前）"].invoke()
+        self.root.update()
+        self.assertEqual((p.loop_a,p.loop_b),(2,4))
+        self.assertTrue(p.loop_on())
+        choices=next(w for w in widgets(dlg) if isinstance(w,tk.Listbox))
+        choices.selection_clear(0,"end")
+        choices.selection_set(2)
+        buttons["从所选组开始"].invoke()
+        self.root.update()
+        self.assertEqual(p.pos,2)
+        self.click(356,23)
+        self.root.update()
+        dlg2=next(w for w in self.root.winfo_children() if isinstance(w,tk.Toplevel))
+        buttons2={w.cget("text"):w for w in widgets(dlg2) if isinstance(w,tk.Button)}
+        buttons2["清除循环"].invoke()
+        self.root.update()
+        self.assertFalse(p.loop_on())
+        buttons2["关闭"].invoke()
+        self.root.update()
+        self.assertEqual([w for w in self.root.winfo_children() if isinstance(w,tk.Toplevel)],[])

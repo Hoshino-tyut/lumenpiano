@@ -52,6 +52,7 @@ class Flow:
     view; it never snaps or pauses between presses.
     """
     def __init__(self):
+        self.rate=1.0
         self.reset(0)
 
     def reset(self,pos):
@@ -62,7 +63,7 @@ class Flow:
     def speed(self):
         if self.value>=self.target:
             return 0.
-        return (1./STEP_SECONDS)*max(1.,self.target-self.value)
+        return (self.rate/STEP_SECONDS)*max(1.,self.target-self.value)
 
     def sample(self,clock):
         if self.value>=self.target:

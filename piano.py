@@ -27,6 +27,7 @@ SONGS = {
 class Piano:
     PROGRAMS=[(0,"钢琴"),(4,"电钢琴"),(10,"八音盒"),(19,"管风琴"),(48,"弦乐"),(24,"吉他")]
     BPM_STEPS=[60,72,80,96,108,120]
+    SPEEDS=(0.5,0.75,1.0,1.25)
 
     def __init__(self,root):
         self.root=root
@@ -62,6 +63,9 @@ class Piano:
         self.metro_beat=0
         self.count_job=None
         self.count_left=0
+        self.speed=1.0
+        self.loop_a=None
+        self.loop_b=None
         self.send_program()
         self.held=set()
         self.playing={}
@@ -132,8 +136,10 @@ class Piano:
             self.octave=max(-2,min(2,self.octave+delta))
             self.draw()
 
-    def select(self,i):
+    def select(self,i,keep_loop=False):
         self.silence()
+        if not keep_loop:
+            self.loop_a=self.loop_b=None
         self.index=i
         self.fresh=set()
         self.voices=None
@@ -160,10 +166,75 @@ class Piano:
             self.song=ADVANCED["和弦练习"].split()
         else:
             self.song=list(self.songs.values())[i].replace(" ","")
-        self.pos=self.errors=0
+        if self.loop_a is not None and self.loop_b is not None and self.loop_b>=len(self.song):
+            self.loop_a=self.loop_b=None
+        self.pos=self.loop_a if self.loop_on() else 0
+        self.errors=0
+        if self.stage:
+            self.stage.flow.reset(self.pos)
         self.draw()
         if self.metronome and self.song:
             self.count_in()
+
+    def set_speed(self,value):
+        if value in self.SPEEDS:
+            self.speed=value
+            self.draw()
+
+    def loop_on(self):
+        a=getattr(self,"loop_a",None)
+        b=getattr(self,"loop_b",None)
+        return a is not None and b is not None and 0<=a<=b<len(self.song)
+
+    def set_loop_a(self):
+        if not self.song:
+            return
+        self.loop_a=min(max(self.pos,0),len(self.song)-1)
+        self.loop_b=None
+        self.draw()
+
+    def set_loop_b(self):
+        if not self.song:
+            return
+        pos=min(max(self.pos,0),len(self.song)-1)
+        if self.loop_a is None:
+            self.loop_a=0
+        self.loop_b=pos
+        if self.loop_b<self.loop_a:
+            self.loop_a,self.loop_b=self.loop_b,self.loop_a
+        if not self.loop_a<=self.pos<=self.loop_b:
+            self.jump(self.loop_a)
+        else:
+            self.draw()
+
+    def clear_loop(self):
+        self.loop_a=self.loop_b=None
+        self.draw()
+
+    def wrap_loop(self):
+        if self.loop_on() and self.pos>self.loop_b:
+            self.silence()
+            self.pos=self.loop_a
+            self.errors=0
+            self.fresh.clear()
+            if self.stage:
+                self.stage.flow.reset(self.pos)
+            return True
+        return False
+
+    def jump(self,pos):
+        if not self.song:
+            return
+        pos=max(0,min(len(self.song)-1,pos))
+        if self.loop_on() and not self.loop_a<=pos<=self.loop_b:
+            self.loop_a=self.loop_b=None
+        self.silence()
+        self.pos=pos
+        self.errors=0
+        self.fresh.clear()
+        if self.stage:
+            self.stage.flow.reset(pos)
+        self.draw()
 
     def prism_demo(self):
         demo=Path(__file__).parent/"assets"/"晨光.mid"
@@ -419,7 +490,7 @@ class Piano:
                 self.apply_sustain()
             return
         if e.type==tk.EventType.KeyPress and e.keycode==32:
-            self.select(self.index)
+            self.select(self.index,keep_loop=True)
         elif self.hard and e.keycode in (38,40) and e.type==tk.EventType.KeyPress:
             self.shift(1 if e.keycode==38 else -1)
         elif e.keycode in map(ord,KEYS if self.hard else HOME):
@@ -460,6 +531,7 @@ class Piano:
             if k in step:
                 if len(step)==1:
                     self.pos+=1
+                    self.wrap_loop()
                 else:
                     self.fresh.add(k)
                     if self.fresh.issuperset(step):
@@ -469,6 +541,7 @@ class Piano:
                             self.up(note)
                         if hasattr(self,"latched"):
                             self.latched.clear()
+                        self.wrap_loop()
             else:
                 self.errors+=1
                 self.wrong=k

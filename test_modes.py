@@ -63,6 +63,62 @@ class ModeTests(unittest.TestCase):
         self.assertFalse(p.metronome)
         self.assertIsNone(p.metro_job)
 
+    def test_speed_and_loop(self):
+        from motion import Flow, STEP_SECONDS
+        f=Flow()
+        f.rate=0.5
+        f.aim(1,0.0)
+        self.assertAlmostEqual(f.sample(STEP_SECONDS),0.5,places=6)
+        f.rate=1.0
+        f.reset(0)
+        f.aim(1,0.0)
+        self.assertAlmostEqual(f.sample(STEP_SECONDS),1.0,places=6)
+        root=tk.Tk()
+        root.withdraw()
+        p=Piano(root)
+        self.addCleanup(p.close)
+        p.midi=Mock()
+        p.audio=True
+        p.select(0)
+        total=len(p.song)
+        self.assertGreater(total,5)
+        p.set_speed(0.5)
+        self.assertEqual(p.speed,0.5)
+        p.set_speed(9)
+        self.assertEqual(p.speed,0.5)
+        p.set_speed(1.0)
+        p.pos=2
+        p.set_loop_a()
+        self.assertEqual((p.loop_a,p.loop_b),(2,None))
+        self.assertFalse(p.loop_on())
+        p.pos=4
+        p.set_loop_b()
+        self.assertTrue(p.loop_on())
+        self.assertEqual((p.loop_a,p.loop_b),(2,4))
+        p.down(p.song[4])
+        self.assertEqual(p.pos,2)
+        self.assertFalse(p.held)
+        p.pos=3
+        p.key(SimpleNamespace(keysym="space",keycode=32,type=tk.EventType.KeyPress,state=0))
+        self.assertEqual(p.pos,2)
+        self.assertTrue(p.loop_on())
+        p.select(0)
+        self.assertFalse(p.loop_on())
+        self.assertEqual(p.pos,0)
+        p.jump(3)
+        self.assertEqual((p.pos,p.errors),(3,0))
+        p.pos=5
+        p.set_loop_a()
+        p.pos=1
+        p.set_loop_b()
+        self.assertEqual((p.loop_a,p.loop_b),(1,5))
+        self.assertEqual(p.pos,1)
+        p.clear_loop()
+        self.assertFalse(p.loop_on())
+        p.pos=total-1
+        p.down(p.song[p.pos])
+        self.assertEqual(p.pos,total)
+
 
     def test_modes_and_note_off(self):
         root=tk.Tk()

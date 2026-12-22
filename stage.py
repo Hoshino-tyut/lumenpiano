@@ -4,6 +4,7 @@ from tkinter import font
 from time import perf_counter
 import surfaces as fx
 import hand_colors as hands
+import practice
 from midi_import import pitch_name
 
 from motion import W, H, Flow, PITCH, REPEAT_HEIGHT
@@ -200,9 +201,10 @@ class Stage:
         if self.last_song is not p.song:
             self.last_song=p.song
             self.flow.reset(p.pos)
+        self.flow.rate=p.speed
         self.flow.aim(p.pos,clock)
         layout=(c.factor,c.offset,p.fullscreen,p.hard,p.octave,p.palette,p.program,
-                p.shift_down,p.sustain_latched,p.metronome,p.bpm,p.loading,
+                p.shift_down,p.sustain_latched,p.metronome,p.bpm,p.speed,p.loop_a,p.loop_b,p.loading,
                 p.filename,id(p.song),p.index,p.track_index,p.partner,p.want_lights,
                 p.restarting,p.audio,str(p.lights.status) if p.lights else "",self.menu)
         rebuild=self.layout!=layout
@@ -284,6 +286,11 @@ class Stage:
             text(x+56,23,name,16,TEXT if i==p.hard else MUTED,"center",True)
             self.hit(x,6,112,34,lambda i=i:p.difficulty(bool(i)))
         self.hit(156,6,99,34,lambda:self.show("library"))
+        box(300,6,116,34,"#112750",9,outline="#315382")
+        text(356,23,f"练习 {p.speed:g}×",13,TEXT,"center",True)
+        if p.loop_on():
+            self.dot(402,23,MINT,4)
+        self.hit(300,6,116,34,lambda:practice.settings(p))
         status=str(p.lights.status) if p.lights else ""
         ok=p.want_lights and "同步" in status
         state=("重连中" if p.restarting else "T88 已连接" if ok else
@@ -377,7 +384,8 @@ class Stage:
             x,title=817,"设置"
             items=[("关闭实体灯" if p.want_lights else "开启实体灯",p.toggle,p.want_lights),
                    ("重新连接 T88",p.reconnect,False),
-                   ("左右手灯光颜色",lambda:hands.settings(p),False)]
+                   ("左右手灯光颜色",lambda:hands.settings(p),False),
+                   ("练习设置（速度/循环）",lambda:practice.settings(p),False)]
             if p.tracks:
                 items.append(("音轨与合练设置",p.choose_track,False))
             items.append(("退出全屏    F11" if p.fullscreen else "全屏    F11",p.toggle_fullscreen,False))
