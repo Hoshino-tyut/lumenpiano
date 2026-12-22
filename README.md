@@ -1,6 +1,6 @@
-# 拾光琴 · T88 Piano v0.9
+# LumenPiano · 拾光琴 v0.9
 
-Windows 版。双击 start.cmd 运行。需要 Python 3.13（包含 Tk）和 pip install -r requirements.txt。音源使用 Windows 默认 MIDI 输出。运行 python -m unittest 进行不写硬件的测试。
+Windows 版。LumenPiano（中文名：拾光琴）把电脑键盘变成钢琴：棱镜瀑布落音、三排发光键帽、MIDI 导入、双手合练，并同步 T88 实体键盘灯。双击 start.cmd 运行。需要 Python 3.13（包含 Tk）和 pip install -r requirements.txt。音源使用 Windows 默认 MIDI 输出。运行 python -m unittest 进行不写硬件的测试。GitHub: <https://github.com/Hoshino-tyut/lumenpiano>
 
 ## 练习界面
 

@@ -30,7 +30,7 @@ class Piano:
 
     def __init__(self,root):
         self.root=root
-        root.title("拾光琴  /  T88 Piano")
+        root.title("LumenPiano · 拾光琴  /  T88 Piano")
         root.resizable(False,False)
         self.fullscreen=False
         self.f11_down=False
