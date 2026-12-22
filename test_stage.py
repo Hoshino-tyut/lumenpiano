@@ -1,6 +1,7 @@
 import tkinter as tk
 import unittest
 from time import perf_counter, sleep
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from piano import Piano
 from hand_colors import settings
@@ -425,6 +426,25 @@ class StageTests(unittest.TestCase):
         self.root.update()
         self.assertEqual(len(p.canvas.find_withtag("n0D")),2)
         self.assertEqual(len(p.canvas.find_withtag("capD")),3)
+
+    def test_silence_clears_wrong_light_and_loop_wraps_light(self):
+        p=self.app
+        p.lights=SimpleNamespace(target=None,status="",is_alive=lambda:True,stop=lambda:None)
+        self.addCleanup(setattr,p,"lights",None)
+        p.select(0)
+        self.root.update()
+        p.down("S")
+        self.assertEqual(p.lights.target[2],"S")
+        p.silence()
+        self.assertEqual(p.lights.target[2],"")
+        self.assertEqual(p.lights.target[0],p.song[0])
+        p.pos=1
+        p.set_loop_a()
+        p.pos=3
+        p.set_loop_b()
+        p.down(p.song[3])
+        self.assertEqual(p.pos,1)
+        self.assertEqual(p.lights.target[0],p.song[1])
 
     def test_result_card_and_autoplay_controls(self):
         p=self.app

@@ -22,6 +22,13 @@ class LessonLightsTest(unittest.TestCase):
     def test_free_mode_has_no_next_note(self):
         self.assertEqual(self.sync_target("", 0)[0], "")
 
+    def test_colors_off_uses_neutral_palette(self):
+        lights=SimpleNamespace(target=None)
+        app=SimpleNamespace(song="AA",pos=0,wrong="",lights=lights,
+                            palette=((1,2,3),(4,5,6)),show_colors=False)
+        Piano.sync_light(app)
+        self.assertEqual(app.lights.target[-1],((111,143,196),(111,143,196)))
+
 
 if __name__ == "__main__":
     unittest.main()

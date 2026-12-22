@@ -232,7 +232,6 @@ class Piano:
 
     def wrap_loop(self):
         if self.loop_on() and self.pos>self.loop_b:
-            self.silence()
             self.pos=self.loop_a
             self.errors=0
             self.combo=0
@@ -240,6 +239,7 @@ class Piano:
             self.fresh.clear()
             if self.stage:
                 self.stage.flow.reset(self.pos)
+            self.silence()
             return True
         return False
 
@@ -249,7 +249,6 @@ class Piano:
         pos=max(0,min(len(self.song)-1,pos))
         if self.loop_on() and not self.loop_a<=pos<=self.loop_b:
             self.loop_a=self.loop_b=None
-        self.silence()
         self.pos=pos
         self.errors=0
         self.combo=0
@@ -257,9 +256,10 @@ class Piano:
         self.elapsed=0.0
         self.start_time=perf_counter()
         self.auto_done=False
-        self.fresh.clear()
         if self.stage:
             self.stage.flow.reset(pos)
+        self.silence()
+        self.fresh.clear()
         self.draw()
 
     def accuracy(self):
@@ -301,7 +301,6 @@ class Piano:
         self.auto_numbers=[]
         if self.stage:
             self.stage.flow.reset(start)
-        self.draw()
         self.autoplay_step()
 
     def autoplay_step(self):
@@ -513,13 +512,14 @@ class Piano:
     def silence(self):
         if getattr(self,"autoplay",False):
             self.stop_autoplay()
-        for k in self.held.copy():
-            self.up(k)
         self.mouse=self.wrong=""
         self.latched.clear()
+        for k in self.held.copy():
+            self.up(k)
         if self.shift_down:
             self.shift_down=False
             self.apply_sustain()
+        self.sync_light()
 
     def program_name(self):
         return self.PROGRAMS[self.program][1]
@@ -744,7 +744,10 @@ class Piano:
             keys=now if self.song else "".join(sorted(getattr(self,"held",())))
             if keys:
                 left,right=hands_ui.split(keys)
-                palette=tuple(map(hands_ui.rgb,getattr(self,"palette",hands_ui.DEFAULT)))
+                if getattr(self,"show_colors",True):
+                    palette=tuple(map(hands_ui.rgb,getattr(self,"palette",hands_ui.DEFAULT)))
+                else:
+                    palette=((111,143,196),(111,143,196))
                 self.lights.target=(now,"",self.wrong,(0,0,0),
                                     tuple(sorted(getattr(self,"fresh",()))),left,right,palette)
             else:
