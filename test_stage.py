@@ -446,6 +446,18 @@ class StageTests(unittest.TestCase):
         self.assertEqual(p.pos,1)
         self.assertEqual(p.lights.target[0],p.song[1])
 
+    def test_long_light_status_does_not_break_paint(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        p.lights=SimpleNamespace(target=None,status="回读异常 · 重试中",is_alive=lambda:True,stop=lambda:None)
+        self.addCleanup(setattr,p,"lights",None)
+        p.want_lights=True
+        p.draw()
+        self.root.update()
+        texts=[p.canvas.itemcget(i,"text") for i in p.canvas.find_all() if p.canvas.type(i)=="text"]
+        self.assertTrue(any(t.endswith("…") for t in texts),texts)
+
     def test_result_card_and_autoplay_controls(self):
         p=self.app
         p.prism_demo()

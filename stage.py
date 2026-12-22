@@ -117,7 +117,7 @@ class Stage:
     def text(self,x,y,s,size=14,color=TEXT,anchor="w",bold=False,limit=None,face="Microsoft YaHei UI"):
         size=max(1,round(size*self.c.factor))
         if limit:
-            limit*=self.c.factor
+            limit=int(limit*self.c.factor)
         spec=(face,-size,"bold" if bold else "normal")
         if spec not in self.fonts:
             self.fonts[spec]=font.Font(self.c,family=face,size=-size,weight=spec[2])

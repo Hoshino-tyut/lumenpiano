@@ -74,8 +74,19 @@ class LinkTests(unittest.TestCase):
     def test_busy_reply_is_not_success(self):
         with patch("lights.Device") as device:
             dev = device.return_value
-            dev.get_feature.side_effect = [START[:4]+bytes([1]), HB_A[:4]+bytes([255])]
+            dev.get_feature.side_effect = [START[:4]+bytes([1]),
+                                           HB_A[:4]+bytes([255]),
+                                           HB_A[:4]+bytes([255]),
+                                           HB_A[:4]+bytes([255])]
             self.assertFalse(Lights.refresh(dev, reports("A")))
+
+    def test_transient_busy_reply_is_retried(self):
+        with patch("lights.Device") as device:
+            dev = device.return_value
+            dev.get_feature.side_effect = [START[:4]+bytes([1]),
+                                           HB_A[:4]+bytes([255]),
+                                           HB_A[:4]+bytes([1])]
+            self.assertTrue(Lights.refresh(dev, reports("A")))
 
     def test_sentry_pauses_output(self):
         seen = threading.Event()

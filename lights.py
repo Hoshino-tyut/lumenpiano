@@ -58,8 +58,15 @@ class Lights(threading.Thread):
         def command(packet):
             send(dev, [packet])
             time.sleep(.003 if stable else .0015)
-            reply = dev.get_feature(packet)
-            return reply[:5] == packet[:4] + bytes([1])
+            # This firmware can answer 00/FF or a stale report right after a
+            # write; re-read a couple of times before treating it as a miss.
+            for attempt in range(3):
+                reply = dev.get_feature(packet)
+                if reply[:5] == packet[:4] + bytes([1]):
+                    return True
+                if attempt < 2:
+                    time.sleep(.001)
+            return False
 
         ready = command(START)
         for index in range(len(packets)):
@@ -84,7 +91,7 @@ class Lights(threading.Thread):
                 stable_until = 0
                 while not self.stop_event.is_set():
                     if sentry_active():
-                        self.status = "哨灯运行中 · 已暂停"
+                        self.status = "哨灯占用"
                         self.stop_event.wait(.35)
                         continue
                     self.wake.clear()
@@ -93,13 +100,13 @@ class Lights(threading.Thread):
                     if self.refresh(dev, packets, stable=time.monotonic() < stable_until,
                                     latest=self.latest_note if any(target) else None):
                         misses = 0
-                        self.status = "灯光同步中 · USB"
+                        self.status = "灯光同步中"
                         self.wake.wait(.032)
                     else:
                         stable_until = time.monotonic() + 2
                         misses += 1
-                        if misses >= 3:
-                            self.status = "回读异常 · 重试中"
+                        if misses >= 6:
+                            self.status = "回读重试中"
                         self.stop_event.wait(.008 if misses < 4 else .15)
                 if not sentry_active():
                     self.refresh(dev, reports(default=(25,25,25)), stable=True)
