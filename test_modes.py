@@ -1,5 +1,6 @@
 import tkinter as tk
 import unittest
+from time import perf_counter, sleep
 from types import SimpleNamespace
 from unittest.mock import Mock
 from piano import Piano, KEYS, NOTES, HOME
@@ -118,6 +119,60 @@ class ModeTests(unittest.TestCase):
         p.pos=total-1
         p.down(p.song[p.pos])
         self.assertEqual(p.pos,total)
+
+    def test_autoplay_and_stats(self):
+        root=tk.Tk()
+        root.withdraw()
+        p=Piano(root)
+        self.addCleanup(p.close)
+        p.midi=Mock()
+        p.audio=True
+        p.select(0)
+        total=len(p.song)
+        p.start_autoplay()
+        self.assertTrue(p.autoplay)
+        self.assertIsNotNone(p.autoplay_job)
+        on=[c.args[1] for c in p.midi.midiOutShortMsg.call_args_list if (c.args[1]&0xF0)==0x90]
+        self.assertEqual(len(on),len(p.song[0]))
+        p.stop_autoplay()
+        self.assertFalse(p.autoplay)
+        self.assertIsNone(p.autoplay_job)
+        self.assertFalse(p.held)
+        off=[c.args[1] for c in p.midi.midiOutShortMsg.call_args_list if (c.args[1]&0xF0)==0x80]
+        self.assertEqual(len(off),len(p.song[0]))
+        # short autoplay runs to completion on its own
+        p.song=["A","S"]
+        p.pos=0
+        p.autoplay_interval=lambda:20
+        p.start_autoplay()
+        start=perf_counter()
+        while p.autoplay and perf_counter()-start<1.5:
+            root.update()
+            sleep(.005)
+        self.assertFalse(p.autoplay)
+        self.assertEqual(p.pos,2)
+        self.assertTrue(p.auto_done)
+        self.assertFalse(p.held)
+        # practice stats: correct keys, one wrong key, then finish
+        p.select(0)
+        total=len(p.song)
+        p.down(p.song[0])
+        self.assertEqual((p.combo,p.max_combo,p.errors),(1,1,0))
+        wrong="S" if p.song[1]!="S" else "D"
+        p.down(wrong)
+        self.assertEqual((p.combo,p.errors),(0,1))
+        p.silence()
+        for group in p.song[1:]:
+            for k in group:
+                if k in p.held:
+                    p.up(k)
+                p.down(k)
+            p.silence()
+        self.assertEqual(p.pos,total)
+        self.assertEqual(p.errors,1)
+        self.assertGreater(p.elapsed,0)
+        self.assertEqual(p.accuracy(),round(100*total/(total+1)))
+        self.assertGreaterEqual(p.max_combo,1)
 
 
     def test_modes_and_note_off(self):

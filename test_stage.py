@@ -389,3 +389,28 @@ class StageTests(unittest.TestCase):
         buttons2["关闭"].invoke()
         self.root.update()
         self.assertEqual([w for w in self.root.winfo_children() if isinstance(w,tk.Toplevel)],[])
+
+    def test_result_card_and_autoplay_controls(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        p.midi=Mock()
+        p.audio=True
+        self.click(280,23)
+        self.assertTrue(p.autoplay)
+        self.assertIsNotNone(p.autoplay_job)
+        self.click(280,23)
+        self.assertFalse(p.autoplay)
+        self.assertIsNone(p.autoplay_job)
+        p.select(0)
+        self.root.update()
+        for group in p.song:
+            for k in group:
+                p.down(k)
+            p.silence()
+        self.root.update()
+        texts=[p.canvas.itemcget(i,"text") for i in p.canvas.find_all() if p.canvas.type(i)=="text"]
+        self.assertIn("练习完成",texts)
+        self.assertIn("准确率",texts)
+        self.assertIn("最高连击",texts)
+        self.assertIn("100%",texts)

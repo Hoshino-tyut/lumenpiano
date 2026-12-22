@@ -204,7 +204,8 @@ class Stage:
         self.flow.rate=p.speed
         self.flow.aim(p.pos,clock)
         layout=(c.factor,c.offset,p.fullscreen,p.hard,p.octave,p.palette,p.program,
-                p.shift_down,p.sustain_latched,p.metronome,p.bpm,p.speed,p.loop_a,p.loop_b,p.loading,
+                p.shift_down,p.sustain_latched,p.metronome,p.bpm,p.speed,p.loop_a,p.loop_b,
+                p.autoplay,p.auto_done,p.loading,
                 p.filename,id(p.song),p.index,p.track_index,p.partner,p.want_lights,
                 p.restarting,p.audio,str(p.lights.status) if p.lights else "",self.menu)
         rebuild=self.layout!=layout
@@ -233,7 +234,7 @@ class Stage:
 
     def progress(self,now):
         p=self.p
-        signature=(p.pos,p.errors,tuple(sorted(p.held)) if not p.song else None)
+        signature=(p.pos,p.errors,tuple(sorted(p.held)) if not p.song else None,p.autoplay,p.auto_done)
         if self.progress_state==signature:
             return
         self.progress_state=signature
@@ -248,12 +249,31 @@ class Stage:
             if p.pos:
                 box(856,98,165*p.pos/len(p.song),5,"#49bbff")
             text(1021,124,f"错键  {p.errors}",13,RED if p.errors else MUTED,"e")
-        if not now:
-            title="练习完成   ·   空格再来一次" if p.song else " + ".join(sorted(p.held)) or "试试同时按下 A、D、G"
+        if p.song and p.pos>=len(p.song):
+            if p.auto_done:
+                text(W//2,295,"演示完成   ·   空格再来一次",20,TEXT,"center",True,780)
+            else:
+                self.result_card(p)
+        elif not now and not p.song:
+            title=" + ".join(sorted(p.held)) or "试试同时按下 A、D、G"
             text(W//2,295,title,20,TEXT,"center",True,780)
         for item in self.c.find_all():
             if item>before:
                 self.c.addtag_withtag("counter",item)
+
+    def result_card(self,p):
+        text,box=self.text,self.box
+        box(312,160,480,232,"#061632",18,outline="#4b7bc0")
+        text(552,196,"练习完成",24,TEXT,"center",True)
+        title=p.filename if p.index==-1 else list(p.songs)[p.index]
+        text(552,226,title,13,MUTED,"center",False,420)
+        stats=[("用时",f"{getattr(p,'elapsed',0):.1f} 秒"),("准确率",f"{p.accuracy()}%"),
+               ("错键",str(p.errors)),("最高连击",str(getattr(p,"max_combo",0)))]
+        for i,(label,value) in enumerate(stats):
+            x=372+i*120
+            text(x,270,label,12,MUTED,"center")
+            text(x,300,value,20,RED if i==2 and p.errors else TEXT,"center",True)
+        text(552,350,"空格再来一次    ·    Esc 松开所有键",14,MUTED,"center")
 
     @staticmethod
     def geometry(hard):
@@ -286,11 +306,14 @@ class Stage:
             text(x+56,23,name,16,TEXT if i==p.hard else MUTED,"center",True)
             self.hit(x,6,112,34,lambda i=i:p.difficulty(bool(i)))
         self.hit(156,6,99,34,lambda:self.show("library"))
-        box(300,6,116,34,"#112750",9,outline="#315382")
-        text(356,23,f"练习 {p.speed:g}×",13,TEXT,"center",True)
+        box(262,6,36,34,"#154386" if p.autoplay else "#112750",9,outline=MINT if p.autoplay else "#315382")
+        text(280,23,"■" if p.autoplay else "▶",14,TEXT if p.autoplay else MINT,"center",True,face="Segoe UI Symbol")
+        self.hit(262,6,36,34,p.toggle_autoplay)
+        box(306,6,116,34,"#112750",9,outline="#315382")
+        text(362,23,f"练习 {p.speed:g}×",13,TEXT,"center",True)
         if p.loop_on():
-            self.dot(402,23,MINT,4)
-        self.hit(300,6,116,34,lambda:practice.settings(p))
+            self.dot(408,23,MINT,4)
+        self.hit(306,6,116,34,lambda:practice.settings(p))
         status=str(p.lights.status) if p.lights else ""
         ok=p.want_lights and "同步" in status
         state=("重连中" if p.restarting else "T88 已连接" if ok else
@@ -326,7 +349,9 @@ class Stage:
         text(28,125,mode,16,MUTED)
         text(1064,89,"↻",28,TEXT,"center",face="Segoe UI Symbol")
         self.hit(1043,66,42,44,lambda:p.select(p.index))
-        if not p.audio:
+        if p.autoplay:
+            text(28,155,"自动演示中 · 按任意琴键停止",14,MINT)
+        elif not p.audio:
             text(28,155,"音源不可用",14,RED)
         c.create_line(0,639,W,639,fill="#18325b")
         for i,title in enumerate(("左手","右手")):
@@ -385,7 +410,8 @@ class Stage:
             items=[("关闭实体灯" if p.want_lights else "开启实体灯",p.toggle,p.want_lights),
                    ("重新连接 T88",p.reconnect,False),
                    ("左右手灯光颜色",lambda:hands.settings(p),False),
-                   ("练习设置（速度/循环）",lambda:practice.settings(p),False)]
+                   ("练习设置（速度/循环）",lambda:practice.settings(p),False),
+                   ("停止演示" if p.autoplay else "自动演示当前曲目",p.toggle_autoplay,p.autoplay)]
             if p.tracks:
                 items.append(("音轨与合练设置",p.choose_track,False))
             items.append(("退出全屏    F11" if p.fullscreen else "全屏    F11",p.toggle_fullscreen,False))

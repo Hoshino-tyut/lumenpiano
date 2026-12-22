@@ -1,6 +1,7 @@
 import ctypes as ct
 import tkinter as tk
-from motion import Viewport
+from time import perf_counter
+from motion import Viewport, STEP_SECONDS
 from stage import Stage, W, H, BG, CARD, TEXT, MUTED, MINT
 from lights import Lights
 from tkinter import filedialog, messagebox, ttk
@@ -66,6 +67,15 @@ class Piano:
         self.speed=1.0
         self.loop_a=None
         self.loop_b=None
+        self.autoplay=False
+        self.autoplay_job=None
+        self.auto_group=""
+        self.auto_numbers=[]
+        self.auto_done=False
+        self.combo=0
+        self.max_combo=0
+        self.start_time=perf_counter()
+        self.elapsed=0.0
         self.send_program()
         self.held=set()
         self.playing={}
@@ -170,6 +180,11 @@ class Piano:
             self.loop_a=self.loop_b=None
         self.pos=self.loop_a if self.loop_on() else 0
         self.errors=0
+        self.combo=0
+        self.max_combo=0
+        self.elapsed=0.0
+        self.start_time=perf_counter()
+        self.auto_done=False
         if self.stage:
             self.stage.flow.reset(self.pos)
         self.draw()
@@ -216,6 +231,8 @@ class Piano:
             self.silence()
             self.pos=self.loop_a
             self.errors=0
+            self.combo=0
+            self.start_time=perf_counter()
             self.fresh.clear()
             if self.stage:
                 self.stage.flow.reset(self.pos)
@@ -231,10 +248,120 @@ class Piano:
         self.silence()
         self.pos=pos
         self.errors=0
+        self.combo=0
+        self.max_combo=0
+        self.elapsed=0.0
+        self.start_time=perf_counter()
+        self.auto_done=False
         self.fresh.clear()
         if self.stage:
             self.stage.flow.reset(pos)
         self.draw()
+
+    def accuracy(self):
+        total=len(self.song)
+        if total==0:
+            return 100
+        return max(0,round(100*total/(total+max(0,getattr(self,"errors",0)))))
+
+    def autoplay_interval(self):
+        return max(80,round(1000*STEP_SECONDS/self.speed))
+
+    def auto_send(self,numbers,on):
+        if not self.audio:
+            return
+        for n in numbers:
+            self.midi.midiOutShortMsg(self.handle,(0x90 if on else 0x80)|(n<<8)|(92<<16))
+
+    def start_autoplay(self):
+        if not self.song or getattr(self,"autoplay",False):
+            return
+        self.silence()
+        self.autoplay=True
+        self.auto_done=False
+        self.errors=0
+        self.combo=0
+        self.max_combo=0
+        self.fresh=set()
+        self.wrong=""
+        start=self.loop_a if self.loop_on() else (self.pos if self.pos<len(self.song) else 0)
+        self.pos=start
+        self.auto_group=""
+        self.auto_numbers=[]
+        if self.stage:
+            self.stage.flow.reset(start)
+        self.draw()
+        self.autoplay_step()
+
+    def autoplay_step(self):
+        self.autoplay_job=None
+        if not self.autoplay or not self.song:
+            return
+        if self.pos>=len(self.song):
+            self.finish_autoplay()
+            return
+        group=self.song[self.pos]
+        self.auto_send(self.auto_numbers,False)
+        numbers=[self.pitch(k) for k in group]
+        self.auto_numbers=numbers
+        self.auto_group=group
+        self.auto_send(numbers,True)
+        self.held=set(group)
+        self.fresh=set()
+        self.wrong=""
+        self.draw()
+        if self.loop_on() and self.pos>=self.loop_b:
+            self.autoplay_job=self.root.after(self.autoplay_interval(),self.autoplay_wrap)
+        elif self.pos+1>=len(self.song):
+            self.autoplay_job=self.root.after(self.autoplay_interval(),self.finish_autoplay)
+        else:
+            self.pos+=1
+            self.autoplay_job=self.root.after(self.autoplay_interval(),self.autoplay_step)
+
+    def autoplay_wrap(self):
+        self.autoplay_job=None
+        if not self.autoplay:
+            return
+        self.auto_send(self.auto_numbers,False)
+        self.auto_numbers=[]
+        self.auto_group=""
+        self.held=set()
+        self.pos=self.loop_a
+        if self.stage:
+            self.stage.flow.reset(self.pos)
+        self.autoplay_step()
+
+    def finish_autoplay(self):
+        self.autoplay_job=None
+        if not self.autoplay:
+            return
+        self.auto_send(self.auto_numbers,False)
+        self.auto_numbers=[]
+        self.auto_group=""
+        self.held=set()
+        self.pos=len(self.song)
+        self.autoplay=False
+        self.auto_done=True
+        self.draw()
+
+    def stop_autoplay(self):
+        if self.autoplay_job is not None:
+            self.root.after_cancel(self.autoplay_job)
+            self.autoplay_job=None
+        if not getattr(self,"autoplay",False) and not getattr(self,"auto_numbers",[]):
+            return
+        self.autoplay=False
+        self.auto_send(getattr(self,"auto_numbers",[]),False)
+        self.auto_numbers=[]
+        self.auto_group=""
+        self.held=set()
+        self.draw()
+
+    def toggle_autoplay(self):
+        if getattr(self,"autoplay",False):
+            self.stop_autoplay()
+        else:
+            self.start_autoplay()
 
     def prism_demo(self):
         demo=Path(__file__).parent/"assets"/"晨光.mid"
@@ -373,6 +500,8 @@ class Piano:
         self.silence()
 
     def silence(self):
+        if getattr(self,"autoplay",False):
+            self.stop_autoplay()
         for k in self.held.copy():
             self.up(k)
         self.mouse=self.wrong=""
@@ -496,6 +625,9 @@ class Piano:
         elif e.keycode in map(ord,KEYS if self.hard else HOME):
             k=chr(e.keycode)
             if e.type==tk.EventType.KeyPress:
+                if getattr(self,"autoplay",False):
+                    self.stop_autoplay()
+                    return
                 # Windows Tk uses 0x08 for Num Lock and 0x20000 for Alt.
                 if not e.state & 0x20004:
                     self.down(k)
@@ -521,6 +653,8 @@ class Piano:
                 (n<<8) | (92<<16))
 
     def down(self,k):
+        if getattr(self,"autoplay",False):
+            return
         if k in self.held:
             return
         self.held.add(k)
@@ -529,6 +663,9 @@ class Piano:
         if self.pos<len(self.song):
             step=self.song[self.pos]
             if k in step:
+                self.combo=getattr(self,"combo",0)+1
+                if self.combo>getattr(self,"max_combo",0):
+                    self.max_combo=self.combo
                 if len(step)==1:
                     self.pos+=1
                     self.wrap_loop()
@@ -542,8 +679,13 @@ class Piano:
                         if hasattr(self,"latched"):
                             self.latched.clear()
                         self.wrap_loop()
+                if self.song and self.pos>=len(self.song) and not getattr(self,"autoplay",False):
+                    start=getattr(self,"start_time",None)
+                    if start is not None:
+                        self.elapsed=perf_counter()-start
             else:
                 self.errors+=1
+                self.combo=0
                 self.wrong=k
         self.draw()
 
@@ -558,6 +700,9 @@ class Piano:
             self.draw()
 
     def click(self,k):
+        if getattr(self,"autoplay",False):
+            self.stop_autoplay()
+            return
         if k in self.latched:
             self.latched.remove(k)
             self.up(k)
@@ -581,7 +726,10 @@ class Piano:
 
     def sync_light(self):
         if self.lights:
-            now=self.song[self.pos] if self.pos<len(self.song) else ""
+            if getattr(self,"autoplay",False):
+                now=getattr(self,"auto_group","")
+            else:
+                now=self.song[self.pos] if self.pos<len(self.song) else ""
             keys=now if self.song else "".join(sorted(getattr(self,"held",())))
             if keys:
                 left,right=hands_ui.split(keys)

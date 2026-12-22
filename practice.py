@@ -124,6 +124,12 @@ def settings(app):
     jump=tk.Button(foot,text="从所选组开始",command=jump_selected,relief="flat",padx=12,pady=5,
                    bg=ACCENT,fg="black",state="normal" if song else "disabled")
     jump.pack(side="left",padx=3)
+    def toggle_demo():
+        popup.destroy()
+        app.toggle_autoplay()
+    demo=tk.Button(foot,text="停止演示" if app.autoplay else "自动演示",command=toggle_demo,
+                   relief="flat",padx=12,pady=5,bg=BUTTON,fg="white",state="normal" if song else "disabled")
+    demo.pack(side="left",padx=3)
     close=tk.Button(foot,text="关闭",command=popup.destroy,relief="flat",padx=12,pady=5,bg=BUTTON,fg="white")
     close.pack(side="right",padx=3)
     popup.bind("<Escape>",lambda e:popup.destroy())
