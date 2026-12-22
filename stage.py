@@ -1,0 +1,486 @@
+"""Canvas presentation. Hit regions and keyboard focus follow the visible controls."""
+import tkinter as tk
+from tkinter import font
+from time import perf_counter
+import surfaces as fx
+import hand_colors as hands
+from midi_import import pitch_name
+
+from motion import W, H, Flow, PITCH, REPEAT_HEIGHT
+STRIKE=354
+BG="#020e2b"
+NAV="#181c22"
+CARD="#112858"
+LINE="#303640"
+TEXT="#f4f6f8"
+MUTED="#b4c9ef"
+MINT="#53ddff"
+RED="#ff7485"
+PURPLE="#bfabff"
+INK="#10241e"
+
+
+def blend(a,b,t):
+    return "#%02x%02x%02x"%tuple(round(x*(1-t)+y*t) for x,y in zip(hands.rgb(a),hands.rgb(b)))
+
+
+def readable(color):
+    r,g,b=hands.rgb(color)
+    return blend(color,"#ffffff",.5) if 299*r+587*g+114*b<116000 else color
+
+
+class Stage:
+    def __init__(self,p):
+        self.p=p
+        self.c=p.canvas
+        self.fonts={}
+        self.regions=[]
+        self.images=fx.Surfaces(self.c)
+        self.menu=None
+        self.animation=None
+        self.last_song=None
+        self.flow=Flow()
+        self.layout=None
+        self.notes={}
+        self.key_styles={}
+        self.spark_state=None
+        self.progress_state=None
+        self.beat_reset=None
+        self.positions={}
+        self.c.bind("<Button-3>",self.dismiss)
+        self.focus=None
+        self.pointer=None
+        self.c.bind("<Motion>",self.motion)
+        self.c.bind("<Leave>",lambda e:self.motion(None))
+        self.c.bind("<Button-1>",self.click)
+        self.c.bind("<ButtonRelease-1>",lambda e:self.motion(e))
+        p.root.bind("<Tab>",self.tab)
+        p.root.bind("<Return>",self.activate)
+        p.root.bind("<Escape>",self.escape)
+
+    def escape(self,event):
+        self.focus=None
+        if self.menu:
+            self.dismiss()
+        elif self.p.fullscreen:
+            self.p.toggle_fullscreen()
+        self.p.silence()
+        self.highlight()
+
+    def tab(self,e):
+        if not self.regions:
+            return "break"
+        delta=-1 if e.state & 1 else 1
+        self.focus=((self.focus if self.focus is not None else (-1 if delta>0 else 0))+delta)%len(self.regions)
+        self.highlight()
+        return "break"
+
+    def activate(self,e):
+        if self.focus is not None and self.focus<len(self.regions):
+            self.regions[self.focus][-1]()
+            self.p.release(e)
+            return "break"
+
+    def locate(self):
+        if self.pointer:
+            x,y=self.pointer
+            for i,(a,b,w,h,_) in enumerate(self.regions):
+                if a<=x<a+w and b<=y<b+h:
+                    return i
+
+    def click(self,e):
+        self.focus=None
+        self.pointer=self.c.logical(e.x,e.y)
+        i=self.locate()
+        if i is not None:
+            self.regions[i][-1]()
+        elif self.menu:
+            self.dismiss()
+
+    def motion(self,e):
+        old=self.locate()
+        self.pointer=self.c.logical(e.x,e.y) if e else None
+        if old!=self.locate():
+            self.highlight()
+
+    def highlight(self):
+        self.c.delete("hover")
+        index=self.locate()
+        self.c.configure(cursor="hand2" if index is not None else "")
+        for i,color in [(index,"#8493a5"),(self.focus,MINT)]:
+            if i is not None and i<len(self.regions):
+                x,y,w,h,_=self.regions[i]
+                self.box(x-1,y-1,w+2,h+2,"",9,outline=color,width=2,tags="hover")
+
+    def text(self,x,y,s,size=14,color=TEXT,anchor="w",bold=False,limit=None,face="Microsoft YaHei UI"):
+        size=max(1,round(size*self.c.factor))
+        if limit:
+            limit*=self.c.factor
+        spec=(face,-size,"bold" if bold else "normal")
+        if spec not in self.fonts:
+            self.fonts[spec]=font.Font(self.c,family=face,size=-size,weight=spec[2])
+        f=self.fonts[spec]
+        if limit and f.measure(s)>limit:
+            s=s[:limit//4]
+            while s and f.measure(s+"…")>limit:
+                s=s[:-1]
+            s+="…"
+        return self.c.create_text(x,y,text=s,anchor=anchor,fill=color,font=f)
+
+    def box(self,x,y,w,h,fill,r=9,**kw):
+        r=min(r,w/2,h/2)
+        self.c.create_polygon(x+r,y,x+w-r,y,x+w,y,x+w,y+r,x+w,y+h-r,
+            x+w,y+h,x+w-r,y+h,x+r,y+h,x,y+h,x,y+h-r,x,y+r,x,y,
+            smooth=True,fill=fill,**kw)
+
+    def dot(self,x,y,color,r=4,tags=None):
+        self.c.create_oval(x-r,y-r,x+r,y+r,fill=color,outline="",tags=tags)
+
+    def hit(self,x,y,w,h,fn):
+        self.regions.append((x,y,w,h,fn))
+
+    def button(self,x,y,w,h,name,fn,fill="#163566",color=TEXT,size=13):
+        self.box(x,y,w,h,fill)
+        self.text(x+w/2,y+h/2,name,size,color,"center",True,w-8)
+        self.hit(x,y,w,h,fn)
+
+    def wave(self,x,y,color,heights,step=6,width=3):
+        for i,h in enumerate(heights):
+            self.box(x+i*step,y-h/2,width,h,color,width/2)
+
+
+    def dispose(self):
+        self.stop_motion()
+        if self.beat_reset is not None:
+            self.c.after_cancel(self.beat_reset)
+            self.beat_reset=None
+        self.images.clear()
+        self.fonts.clear()
+        self.regions.clear()
+        self.p=None
+
+    def beat_flash(self,accent):
+        for item in self.c.find_withtag("beatdot"):
+            self.c.itemconfig(item,fill=MINT if accent else "#8dd9ff")
+        if self.beat_reset is not None:
+            self.c.after_cancel(self.beat_reset)
+        self.beat_reset=self.c.after(110,self.beat_rest)
+
+    def beat_rest(self):
+        self.beat_reset=None
+        color="#53ddff" if self.p and self.p.metronome else "#315382"
+        for item in self.c.find_withtag("beatdot"):
+            self.c.itemconfig(item,fill=color)
+
+    def stop_motion(self):
+        if self.animation is not None:
+            self.c.after_cancel(self.animation)
+            self.animation=None
+
+    def dismiss(self,event=None):
+        if self.menu:
+            self.menu=None
+            self.focus=None
+            self.p.draw()
+
+    def show(self,menu):
+        self.p.silence()
+        self.focus=None
+        self.menu=menu
+        self.p.draw()
+
+    def run_action(self,fn):
+        self.dismiss()
+        fn()
+
+    def paint(self):
+        p,c=self.p,self.c
+        now=p.song[p.pos] if p.pos<len(p.song) else ""
+        clock=perf_counter()
+        if self.last_song is not p.song:
+            self.last_song=p.song
+            self.flow.reset(p.pos)
+        self.flow.aim(p.pos,clock)
+        layout=(c.factor,c.offset,p.fullscreen,p.hard,p.octave,p.palette,p.program,
+                p.shift_down,p.sustain_latched,p.metronome,p.bpm,p.loading,
+                p.filename,id(p.song),p.index,p.track_index,p.partner,p.want_lights,
+                p.restarting,p.audio,str(p.lights.status) if p.lights else "",self.menu)
+        rebuild=self.layout!=layout
+        if rebuild:
+            self.layout=layout
+            self.stop_motion()
+            c.delete("all")
+            self.regions.clear()
+            self.images.visible.clear()
+            self.notes.clear()
+            self.positions.clear()
+            self.key_styles.clear()
+            self.spark_state=self.progress_state=None
+            self.images.draw(0,0,fx.backdrop,W,H,STRIKE,anchor="nw")
+            self.keys=self.geometry(p.hard)
+            self.chrome(now)
+        self.progress(now)
+        self.keyboard(now,rebuild)
+        if self.menu:
+            self.stop_motion()
+            if rebuild:
+                self.dropdown()
+        else:
+            self.waterfall()
+        self.highlight()
+
+    def progress(self,now):
+        p=self.p
+        signature=(p.pos,p.errors,tuple(sorted(p.held)) if not p.song else None)
+        if self.progress_state==signature:
+            return
+        self.progress_state=signature
+        self.c.delete("counter")
+        # Item ids grow with creation; display order does not (notes are raised).
+        before=max(self.c.find_all(),default=0)
+        text,box=self.text,self.box
+        if p.song:
+            text(856,78,"进度",15,MUTED)
+            text(1021,78,f"{p.pos:02d} / {len(p.song):02d}",17,TEXT,"e",True)
+            box(856,98,165,5,"#243e77")
+            if p.pos:
+                box(856,98,165*p.pos/len(p.song),5,"#49bbff")
+            text(1021,124,f"错键  {p.errors}",13,RED if p.errors else MUTED,"e")
+        if not now:
+            title="练习完成   ·   空格再来一次" if p.song else " + ".join(sorted(p.held)) or "试试同时按下 A、D、G"
+            text(W//2,295,title,20,TEXT,"center",True,780)
+        for item in self.c.find_all():
+            if item>before:
+                self.c.addtag_withtag("counter",item)
+
+    @staticmethod
+    def geometry(hard):
+        """Centers match the actual hit rectangles, staggered so lanes stay separate."""
+        if not hard:
+            return {k:(72+i*120,504,111,211) for i,k in enumerate("ASDFGHJKL")}
+        result={}
+        for row,(keys,offset) in enumerate([("QWERTYUIOP",66),("ASDFGHJKL",120),("ZXCVBNM",203)]):
+            for i,k in enumerate(keys):
+                result[k]=(offset+108*i,422+78*row,101,64)
+        return result
+
+    def chrome(self,now):
+        c,p=self.c,self.p
+        text,box=self.text,self.box
+        c.create_rectangle(0,0,W,46,fill="#010e29",outline="")
+        c.create_line(0,46,W,46,fill="#183462")
+        self.wave(26,23,"#4fc3ff",[9,18,24,14,8],5,3)
+        text(59,22,"拾光琴",21,TEXT,"w",True)
+        c.create_line(144,14,144,32,fill="#65779e")
+        text(163,22,"♫",20)
+        text(188,23,"曲库",16)
+        text(229,21,"⌄",16,MUTED)
+        box(437,5,230,36,"#031638",19,outline="#244c82")
+        for i,name in enumerate(("简单","困难")):
+            x=439+i*114
+            if p.hard==bool(i):
+                box(x,6,112,34,"#1148a1",17,outline="#498fff")
+                c.create_line(x+28,40,x+84,40,fill="#72d6ff",width=2)
+            text(x+56,23,name,16,TEXT if i==p.hard else MUTED,"center",True)
+            self.hit(x,6,112,34,lambda i=i:p.difficulty(bool(i)))
+        self.hit(156,6,99,34,lambda:self.show("library"))
+        status=str(p.lights.status) if p.lights else ""
+        ok=p.want_lights and "同步" in status
+        state=("重连中" if p.restarting else "T88 已连接" if ok else
+               "T88 已关闭" if not p.want_lights and "失败" not in status else
+               "哨灯占用" if "哨灯" in status else status or "连接中")
+        self.dot(736,23,"#30e9bc" if ok else RED if "失败" in state else MUTED,5)
+        text(751,23,state,14,TEXT,limit=82)
+        self.hit(722,6,116,34,lambda:self.show("settings"))
+        box(846,7,102,32,"#061637",10,outline="#9bb5de")
+        text(897,23,"读取中…" if p.loading else "导入 MIDI",14,TEXT,"center")
+        self.hit(846,7,102,32,p.import_midi)
+        text(974,22,"⚙",22,TEXT,"center",face="Segoe UI Symbol")
+        self.hit(954,5,40,36,lambda:self.show("settings"))
+        # Fullscreen sits at the far right, under the window controls.
+        box(1000,5,94,36,"#0b2148",11,outline="#7fa8e8")
+        text(1060,23,"退出全屏" if p.fullscreen else "全屏",13,TEXT,"center",True)
+        f=-1 if p.fullscreen else 1
+        for dx in (-1,1):
+            for dy in (-1,1):
+                x,y=1020+dx*7,23+dy*6
+                if p.fullscreen:
+                    x-=dx*4
+                    y-=dy*4
+                c.create_line(x-dx*4*f,y,x,y,x,y-dy*4*f,fill=TEXT,width=2)
+        self.hit(1000,5,94,36,p.toggle_fullscreen)
+        title=p.filename if p.index==-1 else list(p.songs)[p.index]
+        text(26,86,title,35,TEXT,"w",True,320,"Microsoft YaHei UI")
+        mode="和弦练习" if p.index==4 else "自由演奏" if not p.song else "单音跟弹"
+        if p.index==-1:
+            mode="双手合练" if p.hard and p.partner is not None else "单轨练习"
+            text(124,125,"音轨设置  ›",14,"#8dd9ff")
+            self.hit(111,109,108,31,p.choose_track)
+        text(28,125,mode,16,MUTED)
+        text(1064,89,"↻",28,TEXT,"center",face="Segoe UI Symbol")
+        self.hit(1043,66,42,44,lambda:p.select(p.index))
+        if not p.audio:
+            text(28,155,"音源不可用",14,RED)
+        c.create_line(0,639,W,639,fill="#18325b")
+        for i,title in enumerate(("左手","右手")):
+            self.dot(36+91*i,665,p.palette[i],6)
+            text(51+91*i,665,title,15)
+        self.hit(22,647,180,36,lambda:hands.settings(p))
+        box(218,648,132,34,"#112750",8,outline="#315382")
+        text(284,665,"音色  "+p.program_name(),14,TEXT,"center",True,limit=120)
+        self.hit(218,648,132,34,p.cycle_program)
+        on=p.sustain_on()
+        box(360,648,72,34,"#154386" if on else "#112750",8,outline=MINT if on else "#315382")
+        text(396,665,"延音",14,TEXT if on else MUTED,"center",True)
+        self.hit(360,648,72,34,p.toggle_sustain)
+        beat_on=p.metronome
+        box(660,648,96,34,"#154386" if beat_on else "#112750",8,outline=MINT if beat_on else "#315382")
+        self.dot(674,665,"#53ddff" if beat_on else "#315382",4,tags="beatdot")
+        text(712,665,"节拍器",14,TEXT if beat_on else MUTED,"center",True)
+        self.hit(660,648,96,34,p.toggle_metronome)
+        box(764,648,78,34,"#112750",8,outline="#315382")
+        text(803,665,f"{p.bpm} BPM",13,TEXT,"center",True)
+        self.hit(764,648,78,34,p.cycle_bpm)
+        box(850,648,96,34,"#112750",8,outline="#315382")
+        text(898,665,"预备拍",14,TEXT,"center",True)
+        self.hit(850,648,96,34,p.count_in)
+        if p.hard:
+            text(461,665,"八度",15,MUTED)
+            for x,s,d in [(530,"−",-1),(620,"+",1)]:
+                box(x-16,651,32,28,"#112750",7,outline="#315382")
+                text(x,665,s,18,TEXT,"center")
+                self.hit(x-16,650,32,30,lambda d=d:p.shift(d))
+            text(575,665,str(p.octave),17,TEXT,"center")
+        else:
+            text(W//2,665,"同音松开再按    ·    空格重来",14,MUTED,"center")
+        for i,off in enumerate([14,5,12]):
+            y=659+6*i
+            c.create_line(984,y,1003,y,fill=TEXT)
+            self.dot(984+off,y,TEXT,2)
+        text(1015,665,"灯光设置",15)
+        self.hit(970,647,121,36,lambda:hands.settings(p))
+
+    def dropdown(self):
+        p=self.p
+        if self.menu=="library":
+            x,title=145,"曲库"
+            items=[(name,lambda i=i:p.select(i),i==p.index) for i,name in enumerate(p.songs)]
+            if p.tracks:
+                items.extend([(p.filename,lambda:p.select(-1),p.index==-1),
+                              ("音轨与合练设置",p.choose_track,False)])
+            if not p.demo_active:
+                items.append(("晨光  ·  双手示范",p.prism_demo,False))
+            elif p.before_demo[0]:
+                items.append((p.before_demo[1],p.restore_import,False))
+            items.append(("＋  导入 MIDI",p.import_midi,False))
+        else:
+            x,title=817,"设置"
+            items=[("关闭实体灯" if p.want_lights else "开启实体灯",p.toggle,p.want_lights),
+                   ("重新连接 T88",p.reconnect,False),
+                   ("左右手灯光颜色",lambda:hands.settings(p),False)]
+            if p.tracks:
+                items.append(("音轨与合练设置",p.choose_track,False))
+            items.append(("退出全屏    F11" if p.fullscreen else "全屏    F11",p.toggle_fullscreen,False))
+            items.append(("重新开始    空格",lambda:p.select(p.index),False))
+        self.regions.clear()
+        h=61+len(items)*41
+        self.box(x,50,264,h,"#061632",14,outline="#45649a")
+        self.text(x+20,75,title,15,MUTED,"w",True)
+        self.text(x+239,75,"×",19,TEXT,"center")
+        self.hit(x+219,58,36,34,self.dismiss)
+        for i,(name,fn,active) in enumerate(items):
+            y=94+41*i
+            if active:
+                self.box(x+10,y,244,38,"#154386")
+            self.text(x+24,y+19,name,15,TEXT,limit=203)
+            if active:
+                self.dot(x+234,y+19,MINT)
+            self.hit(x+10,y,244,38,lambda fn=fn:self.run_action(fn))
+
+    def waterfall(self):
+        p,c=self.p,self.c
+        value=self.flow.sample(perf_counter())
+        pending=value<p.pos and p.pos<len(p.song)
+        wanted=set()
+        for pos in range(p.pos,min(p.pos+5,len(p.song))):
+            group=p.song[pos]
+            y=STRIKE-(pos-value)*PITCH
+            ceiling=143 if any(self.keys[k][0]<345 or self.keys[k][0]>826 for k in group) else 54
+            if y<ceiling+30:
+                if pos>p.pos:
+                    break
+                # Never drop the note the player still has to press, even when
+                # several quick presses have pushed the stream far ahead.
+                y=ceiling+30
+            for k in group:
+                key=pos,k
+                wanted.add(key)
+                x=self.keys[k][0]
+                tag=f"n{pos}{k}"
+                repeated=pos+1<len(p.song) and k in p.song[pos+1]
+                size=REPEAT_HEIGHT if repeated else (62,74,82)[(pos+ord(k))%3]
+                size=next(h for h in (82,74,62,52,44,36,30) if h<=size and h<=y-ceiling)
+                tint=PURPLE if pos==p.pos and k in p.fresh else p.palette[int(k in hands.RIGHT_KEYS)]
+                style=(size,tint)
+                if self.notes.get(key)!=style:
+                    self.images.remove(tag)
+                    self.images.draw(x,y-size/2,fx.bar,size,tint,False,tags=tag)
+                    letter=self.text(x,y-18,k,18,"#ffffff","center",True)
+                    c.addtag_withtag(tag,letter)
+                    self.notes[key]=style
+                else:
+                    c.move(tag,0,(y-self.positions[key])*c.factor)
+                self.positions[key]=y
+        for key in self.notes.keys()-wanted:
+            self.images.remove(f"n{key[0]}{key[1]}")
+            del self.notes[key],self.positions[key]
+        now=p.song[p.pos] if p.pos<len(p.song) and p.pos-value<.08 else ""
+        sparks=now,tuple(sorted(p.fresh))
+        if self.spark_state!=sparks:
+            self.spark_state=sparks
+            self.images.remove("sparks")
+            for k in now:
+                tint=PURPLE if k in p.fresh else p.palette[int(k in hands.RIGHT_KEYS)]
+                self.images.draw(self.keys[k][0],STRIKE,fx.spark,tint,tags="sparks")
+            for k in now:
+                c.tag_raise(f"n{p.pos}{k}")
+        if pending and self.animation is None:
+            self.animation=c.after(10,self.advance)
+
+    def advance(self):
+        self.animation=None
+        if self.last_song is self.p.song and not self.menu:
+            self.waterfall()
+
+    def keyboard(self,now,rebuild):
+        p=self.p
+        for k,(x,y,w,h) in self.keys.items():
+            tint=p.palette[int(k in hands.RIGHT_KEYS)]
+            held=k in p.held
+            if k==p.wrong:
+                color=RED
+            elif k in p.fresh:
+                color=PURPLE
+            elif k in now or (held and not p.song):
+                color=tint
+            elif held:
+                color=PURPLE
+            else:
+                color=None
+            if rebuild:
+                self.hit(x-w/2,y-h/2,w,h+5,lambda key=k:p.click(key))
+            note=pitch_name(p.pitch(k))
+            style=(color,held,note)
+            if self.key_styles.get(k)==style:
+                continue
+            self.key_styles[k]=style
+            tag="cap"+k
+            self.images.remove(tag)
+            y+=3 if held else 0
+            self.images.draw(x,y,fx.cap,w,h,color,tags=tag)
+            ink="#03132e" if color and min(hands.rgb(color))>182 else TEXT
+            name=self.text(x,y-8 if p.hard else y-14,k,27 if p.hard else 33,ink,"center",True)
+            pitch=self.text(x,y+16 if p.hard else y+23,note,13 if p.hard else 15,
+                            ink if color else "#c0d1ec","center")
+            for item in (name,pitch):
+                self.c.addtag_withtag(tag,item)

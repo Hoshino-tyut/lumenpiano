@@ -1,0 +1,100 @@
+"""Local standard MIDI files to melodies and chord practice."""
+from pathlib import Path
+from io import BytesIO
+import mido
+
+
+class Melody(list):
+    def __init__(self,line,*,synchronous=True):
+        self.synchronous=synchronous
+        self.ticks=sorted(line)
+        self.groups=[tuple(sorted(line[t])) for t in self.ticks]
+        super().__init__(group[-1] for group in self.groups)
+
+
+def merge_tracks(a,b):
+    """Union simultaneous attacks on the original shared MIDI timeline."""
+    if not a.synchronous or not b.synchronous:
+        raise ValueError("格式 2 的音轨使用独立时间线，无法对齐。")
+    line={}
+    for part in (a,b):
+        for tick,group in zip(part.ticks,part.groups):
+            line.setdefault(tick,set()).update(group)
+    return Melody(line)
+
+
+def chord_steps(groups,keys,pitches):
+    # Reserve exact white keys first, then assign accidentals and octave
+    # collisions to the closest unused key without changing sounding pitch.
+    steps=[]
+    for group in groups:
+        if len(group)>len(keys):
+            raise ValueError("同一拍超过 26 个音，请换轨或使用简单模式。")
+        assigned={keys[pitches.index(n)]:n for n in group if n in pitches}
+        for n in group:
+            if n in pitches:
+                continue
+            folded=n
+            while folded<pitches[0]:
+                folded+=12
+            while folded>pitches[-1]:
+                folded-=12
+            _,k=min((abs(p-folded),k) for k,p in zip(keys,pitches) if k not in assigned)
+            assigned[k]=n
+        steps.append({k:assigned[k] for k in keys if k in assigned})
+    return steps
+
+
+def load_tracks(path):
+    with Path(path).open("rb") as stream:
+        data = stream.read(4*1024*1024+1)
+    if len(data)>4*1024*1024:
+        raise ValueError("文件超过 4 MB，请先导出要练习的片段。")
+    if not data.startswith(b"MThd"):
+        raise ValueError("请选择标准 MIDI 文件（.mid 或 .midi）。")
+    for codec in ("utf8","gb18030","latin1"):
+        try:
+            midi = mido.MidiFile(file=BytesIO(data), charset=codec)
+            break
+        except UnicodeDecodeError:
+            continue
+        except (EOFError,OSError,ValueError,IndexError,KeyError) as exc:
+            raise ValueError("MIDI 文件损坏或格式不受支持。") from exc
+    result=[]
+    for index,track in enumerate(midi.tracks,1):
+        line={}
+        tick=0
+        for msg in track:
+            tick+=msg.time
+            if msg.type=="note_on" and msg.velocity and msg.channel!=9:
+                line.setdefault(tick,set()).add(msg.note)
+        if line:
+            name=" ".join(track.name.replace("\x00","").split())[:48]
+            result.append((name or f"音轨 {index}",Melody(line,synchronous=midi.type!=2)))
+    if not result:
+        raise ValueError("没有可跟弹的音符。已略过鼓轨和空轨。")
+    return result
+
+
+def preferred(tracks):
+    def score(i):
+        name,notes=tracks[i]
+        lead=any(word in name.lower() for word in ("melody","lead","vocal","旋律","人声"))
+        return lead,len(notes)>=8,sum(notes)/len(notes),len(notes)
+    return max(range(len(tracks)),key=score)
+
+
+def map_keys(notes,keys,pitches):
+    # Map to the nearest white key after octave folding. Audio uses source pitches.
+    lookup=[]
+    for pitch in range(128):
+        while pitch<pitches[0]:
+            pitch+=12
+        while pitch>pitches[-1]:
+            pitch-=12
+        lookup.append(min(zip(keys,pitches),key=lambda pair:abs(pair[1]-pitch))[0])
+    return "".join(lookup[p] for p in notes)
+
+
+def pitch_name(n):
+    return ("C","C♯","D","D♯","E","F","F♯","G","G♯","A","A♯","B")[n%12]+str(n//12-1)

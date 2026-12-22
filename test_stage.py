@@ -1,0 +1,350 @@
+import tkinter as tk
+import unittest
+from time import perf_counter, sleep
+from unittest.mock import Mock, patch
+from piano import Piano
+from hand_colors import settings
+from motion import PITCH, REPEAT_HEIGHT, STEP_SECONDS
+from stage import STRIKE
+
+class StageTests(unittest.TestCase):
+    def setUp(self):
+        r=self.root=tk.Tk()
+        self.app=Piano(r)
+        self.addCleanup(self.app.close)
+        self.app.sound=Mock()
+        r.update()
+        r.focus_force()
+        r.update()
+
+    def click(self,x,y):
+        for event in ("<ButtonPress-1>","<ButtonRelease-1>"):
+            self.app.canvas.event_generate(event,x=x,y=y)
+            self.root.update()
+
+    def settle(self,timeout=1.5):
+        """Run the Tk loop until the waterfall flow reaches its target."""
+        p=self.app
+        deadline=perf_counter()+timeout
+        while perf_counter()<deadline:
+            self.root.update()
+            if p.stage.animation is None and p.stage.flow.sample(perf_counter())>=p.pos:
+                return
+            sleep(.004)
+        self.fail("waterfall flow did not settle")
+
+    def test_stage_mouse_and_focus(self):
+        p=self.app
+        self.click(72,510)
+        self.assertEqual((p.pos,p.held),(1,set()))
+        self.click(600,23)
+        self.assertTrue(p.hard)
+        self.click(184,23)
+        self.click(213,276)
+        self.assertEqual(p.index,4)
+        self.click(120,500)
+        self.assertEqual(p.latched,{"A"})
+        self.root.event_generate("<Escape>")
+        self.root.update()
+        self.assertFalse(p.held)
+        for x in [120,336,552]:
+            self.click(x,489)
+        self.assertEqual((p.pos,p.held,p.latched),(1,set(),set()))
+        self.root.event_generate("<Tab>")
+        self.root.update()
+        self.root.event_generate("<Return>")
+        self.root.update()
+        self.assertFalse(p.hard)
+
+    def test_preview_cancel(self):
+        p=self.app
+        old=p.palette
+        settings(p)
+        self.root.update()
+        dlg=next(w for w in self.root.winfo_children() if isinstance(w,tk.Toplevel))
+        pick=next(w for w in dlg.winfo_children() if isinstance(w,tk.Button))
+        with patch("hand_colors.colorchooser.askcolor",return_value=(None,"#11fa99")):
+            pick.invoke()
+        self.assertEqual(p.palette[0],"#11FA99")
+        dlg.focus_force()
+        dlg.event_generate("<Escape>")
+        self.root.update()
+        self.assertEqual(p.palette,old)
+
+    def test_prism_alignment_and_hold(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        self.assertEqual(p.song[0],"DJ")
+        self.assertEqual(p.hands(0),("D","J"))
+        self.assertEqual(len(p.song),24)
+        for k in "DJ":
+            self.assertEqual(p.stage.positions[0,k],STRIKE)
+            items=p.canvas.find_withtag("n0"+k)
+            self.assertEqual(p.canvas.coords(items[0])[0],p.stage.keys[k][0])
+        p.down("D")
+        self.root.update()
+        self.assertEqual(p.pos,0)
+        p.down("J")
+        self.root.update()
+        self.assertEqual(p.pos,1)
+        # After a hit the next group starts above the line and moves down.
+        first=p.stage.positions[1,"S"]
+        self.assertLess(first,STRIKE)
+        self.assertGreaterEqual(first,STRIKE-PITCH)
+        mid=first
+        start=perf_counter()
+        while perf_counter()-start<.3:
+            self.root.update()
+            mid=p.stage.positions[1,"S"]
+            if mid>first+.1:
+                break
+            sleep(.004)
+        self.assertGreater(mid,first)
+        self.assertLess(mid,STRIKE)
+        self.settle()
+        for k in "SK":
+            self.assertAlmostEqual(p.stage.positions[1,k],STRIKE,places=3)
+            items=p.canvas.find_withtag("n1"+k)
+            self.assertAlmostEqual(p.canvas.coords(items[0])[0],p.stage.keys[k][0],places=3)
+        p.silence()
+
+    def test_waterfall_flows_then_waits_at_line(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        p.down("D")
+        p.down("J")
+        self.root.update()
+        self.assertEqual(p.pos,1)
+        samples=[]
+        start=perf_counter()
+        while perf_counter()-start<.42:
+            self.root.update()
+            samples.append((perf_counter()-start,p.stage.positions[1,"S"]))
+            sleep(.004)
+        # The stream keeps a steady pace instead of gliding once and stopping.
+        moving=[(t,y) for t,y in samples if .1<=t<=.35]
+        self.assertTrue(moving)
+        (t1,y1),(t2,y2)=moving[0],moving[-1]
+        speed=(y2-y1)/(t2-t1)
+        target=PITCH/STEP_SECONDS
+        self.assertGreater(speed,target*.7)
+        self.assertLess(speed,target*1.3)
+        self.assertLess(p.stage.positions[1,"S"],STRIKE-2)
+        # Without the next press within the window it stops on the line and waits.
+        self.settle()
+        self.assertIsNone(p.stage.animation)
+        self.assertAlmostEqual(p.stage.positions[1,"S"],STRIKE,places=3)
+        self.root.after(160,self.root.quit)
+        self.root.mainloop()
+        self.assertAlmostEqual(p.stage.positions[1,"S"],STRIKE,places=3)
+        p.silence()
+
+    def test_pressing_keeps_the_stream_moving(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        p.down("D")
+        p.down("J")
+        self.root.update()
+        start=perf_counter()
+        while perf_counter()-start<.2:
+            self.root.update()
+            sleep(.004)
+        # Press the next group while it is still falling toward the line.
+        self.assertLess(p.stage.positions[1,"S"],STRIKE-4)
+        p.down("K")
+        p.down("S")
+        self.root.update()
+        self.assertEqual(p.pos,2)
+        self.assertIsNotNone(p.stage.animation)
+        y0=p.stage.positions[2,"A"]
+        start=perf_counter()
+        while perf_counter()-start<.2:
+            self.root.update()
+            sleep(.004)
+        y1=p.stage.positions[2,"A"]
+        self.assertGreater(y1-y0,10)
+        self.assertLess(y1,STRIKE)
+        self.settle()
+        self.assertAlmostEqual(p.stage.positions[2,"A"],STRIKE,places=3)
+        p.silence()
+
+    def test_keycaps_survive_progress_updates(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        for i in range(5):
+            self.settle()
+            for k in p.song[p.pos]:
+                p.down(k)
+            p.silence()
+            self.root.update()
+            for k in p.stage.keys:
+                self.assertEqual(len(p.canvas.find_withtag("cap"+k)),3,(i,k))
+        self.assertEqual(p.pos,5)
+        p.silence()
+
+    def test_target_note_stays_visible_when_pressing_ahead(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        for _ in range(5):
+            for k in p.song[p.pos]:
+                p.down(k)
+            p.silence()
+            self.root.update()
+        self.assertEqual(p.pos,5)
+        self.assertGreater(p.pos-p.stage.flow.sample(perf_counter()),2.5)
+        for k in p.song[p.pos]:
+            self.assertIn((p.pos,k),p.stage.positions)
+            self.assertGreaterEqual(p.stage.positions[p.pos,k],84)
+        p.silence()
+
+    def test_waterfall_retargets_without_jumping(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        p.down("D")
+        p.down("J")
+        self.root.update()
+        self.assertEqual(p.pos,1)
+        samples=[]
+        start=perf_counter()
+        while perf_counter()-start<.05:
+            self.root.update()
+            samples.append(p.stage.positions.get((2,"A")))
+            sleep(.004)
+        # Hit the next group while the previous transition is still moving.
+        p.down("K")
+        p.down("S")
+        self.root.update()
+        self.assertEqual(p.pos,2)
+        self.assertLess(p.stage.positions[2,"A"],STRIKE)
+        deadline=perf_counter()+1.5
+        while perf_counter()<deadline and p.stage.animation is not None:
+            self.root.update()
+            samples.append(p.stage.positions.get((2,"A")))
+            sleep(.004)
+        self.settle()
+        samples.append(p.stage.positions[(2,"A")])
+        ys=[y for y in samples if y is not None]
+        self.assertTrue(all(b>=a-.01 for a,b in zip(ys,ys[1:])),ys)
+        # A retarget never snaps a whole pitch; the fastest normal frame stays well below it.
+        self.assertLess(max(b-a for a,b in zip(ys,ys[1:])),48,ys)
+        self.assertAlmostEqual(ys[-1],STRIKE,places=3)
+        p.silence()
+
+    def test_repeated_notes_leave_a_gap(self):
+        p=self.app
+        p.select(0)
+        self.root.update()
+        self.assertEqual((p.song[0],p.song[1]),("A","A"))
+        gap=p.stage.positions[0,"A"]-p.stage.positions[1,"A"]
+        self.assertEqual(gap,PITCH)
+        self.assertEqual(p.stage.notes[0,"A"][0],REPEAT_HEIGHT)
+        self.assertGreaterEqual(gap-p.stage.notes[0,"A"][0],16)
+
+    def test_fullscreen_controls(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        self.click(1047,23)
+        self.assertTrue(p.fullscreen)
+        self.assertTrue(int(self.root.attributes("-fullscreen")))
+        self.root.update()
+        self.assertGreater(p.canvas.factor,1)
+        self.assertEqual(p.canvas.winfo_width(),self.root.winfo_screenwidth())
+        for k in "DJ":
+            self.assertAlmostEqual(p.stage.positions[0,k],STRIKE,places=3)
+            items=p.canvas.find_withtag("n0"+k)
+            self.assertAlmostEqual(p.canvas.coords(items[0])[0],
+                p.stage.keys[k][0]*p.canvas.factor+p.canvas.offset[0],places=1)
+        # The exit button follows the same scaled hit region.
+        ex=1047*p.canvas.factor+p.canvas.offset[0]
+        ey=23*p.canvas.factor+p.canvas.offset[1]
+        self.click(ex,ey)
+        self.assertFalse(p.fullscreen)
+        self.root.update()
+        self.assertEqual(p.canvas.winfo_width(),1104)
+        self.root.event_generate("<F11>")
+        self.root.update()
+        self.assertTrue(p.fullscreen)
+        self.root.event_generate("<KeyRelease-F11>")
+        self.root.event_generate("<Escape>")
+        self.root.update()
+        self.assertFalse(p.fullscreen)
+        self.root.update()
+        self.assertEqual(p.canvas.winfo_width(),1104)
+
+    def test_library_restores_previous_file(self):
+        from midi_import import load_tracks
+        from pathlib import Path
+        p=self.app
+        p.tracks=load_tracks(Path(__file__).with_name("晚风-和弦练习.mid"))
+        p.filename="晚风"
+        p.select(-1)
+        previous=p.tracks
+        p.prism_demo()
+        p.restore_import()
+        self.assertIs(p.tracks,previous)
+        self.assertEqual(p.filename,"晚风")
+        self.assertEqual(p.index,-1)
+
+    def test_keyboard_geometry_and_settings(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        self.assertEqual(len(p.stage.keys),26)
+        self.assertEqual(len({v[0] for v in p.stage.keys.values()}),26)
+        self.click(974,22)
+        self.assertEqual(p.stage.menu,"settings")
+        self.root.event_generate("<Escape>")
+        self.root.update()
+        self.assertIsNone(p.stage.menu)
+        self.click(620,665)
+        self.assertEqual(p.octave,1)
+        self.click(530,665)
+        self.assertEqual(p.octave,0)
+
+    def test_instrument_and_sustain_controls(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        p.midi=Mock()
+        p.audio=True
+        old=p.program
+        self.click(284,665)
+        self.assertEqual(p.program,(old+1)%len(p.PROGRAMS))
+        self.root.update()
+        self.click(396,665)
+        self.assertTrue(p.sustain_latched)
+        self.assertTrue(p.sustain_on())
+        self.root.update()
+        self.click(396,665)
+        self.assertFalse(p.sustain_latched)
+        self.assertFalse(p.sustain_on())
+
+    def test_metronome_controls(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        p.midi=Mock()
+        p.audio=True
+        self.click(708,665)
+        self.assertTrue(p.metronome)
+        self.assertIsNotNone(p.metro_job)
+        old=p.bpm
+        self.click(803,665)
+        self.assertNotEqual(p.bpm,old)
+        self.root.update()
+        self.click(898,665)
+        self.assertIsNotNone(p.metro_job)
+        self.root.update()
+        self.click(708,665)
+        self.assertFalse(p.metronome)
+        self.assertIsNone(p.metro_job)
+        self.root.update()
+        self.click(898,665)
+        self.assertIsNotNone(p.count_job)

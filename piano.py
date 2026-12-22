@@ -1,0 +1,609 @@
+import ctypes as ct
+import tkinter as tk
+from motion import Viewport
+from stage import Stage, W, H, BG, CARD, TEXT, MUTED, MINT
+from lights import Lights
+from tkinter import filedialog, messagebox, ttk
+from pathlib import Path
+import threading
+import queue
+import hand_colors as hands_ui
+from midi_import import load_tracks, preferred, map_keys, pitch_name, chord_steps, merge_tracks
+
+HOME = "ASDFGHJKL"
+KEYS = "ZXCVBNM" + HOME + "QWERTYUIOP"
+NOTES = [48 + 12*(i//7) + (0,2,4,5,7,9,11)[i%7] for i in range(len(KEYS))]
+ADVANCED = {
+    "跨区音阶": KEYS + KEYS[-2::-1],
+    "八度跳跃": "ZAK XSL CDQ VFW BGE NHR MJT AKY SLU DQI FWO GEP PEG OWF IQD ULS YKA TJM RHN EGB WFV QDC LSX KAZ",
+    "星光练习": "ZCBADG KQTQ KGDA XVNSFH LWRW LHFS ZCBADG KQTQ KGDAZ",
+    "自由演奏": "",
+    "和弦练习": "ADG ADG SFH DGJ FHK GJL FHK ADG ZDG XFH BDG ZADG"}
+SONGS = {
+    "小星星": "AAGGHHG FFD DSSA GGF FDDS GGF FDDS AAGGHHG FFDDSSA",
+    "欢乐颂": "DDFG GFDS AASD DSS DDFG GFDS AASD SAA",
+    "两只老虎": "ASDA ASDA DFG DFG GHGFDA GHGFDA AGA AGA",
+    "自由演奏": ""}
+class Piano:
+    PROGRAMS=[(0,"钢琴"),(4,"电钢琴"),(10,"八音盒"),(19,"管风琴"),(48,"弦乐"),(24,"吉他")]
+    BPM_STEPS=[60,72,80,96,108,120]
+
+    def __init__(self,root):
+        self.root=root
+        root.title("拾光琴  /  T88 Piano")
+        root.resizable(False,False)
+        self.fullscreen=False
+        self.f11_down=False
+        self.canvas=Viewport(root,width=W,height=H,bg=BG,highlightthickness=0)
+        self.canvas.pack(fill="both",expand=True)
+        if hasattr(ct.windll,"dwmapi"):
+            self.root.update_idletasks()
+            hwnd=ct.windll.user32.GetParent(root.winfo_id())
+            ct.windll.dwmapi.DwmSetWindowAttribute(hwnd,20,ct.byref(ct.c_int(1)),4)
+        self.stage=Stage(self)
+        self.root.geometry(f"+{max(0,(root.winfo_screenwidth()-W)//2)}+{max(0,(root.winfo_screenheight()-H-55)//2)}")
+        self.icon=tk.PhotoImage(width=32,height=32)
+        self.icon.put(BG,to=(0,0,32,32))
+        for i,h in enumerate((8,18,26,16,10)):
+            self.icon.put(MINT,to=(3+i*6,16-h//2,6+i*6,16+h//2))
+        root.iconphoto(True,self.icon)
+        self.pending_draw=None
+        self.midi=ct.windll.winmm
+        self.handle=ct.c_void_p()
+        self.audio=self.midi.midiOutOpen(ct.byref(self.handle),-1,0,0,0)==0
+        self.palette=hands_ui.load()
+        self.program=0
+        self.shift_down=False
+        self.sustain_latched=False
+        self.sustain_sent=False
+        self.metronome=False
+        self.bpm=80
+        self.metro_job=None
+        self.metro_beat=0
+        self.count_job=None
+        self.count_left=0
+        self.send_program()
+        self.held=set()
+        self.playing={}
+        self.tracks=[]
+        self.demo_active=False
+        self.before_demo=None
+        self.track_index=0
+        self.partner=None
+        self.line=None
+        self.filename=""
+        self.import_result=queue.SimpleQueue()
+        self.loading=False
+        self.hard=False
+        self.octave=0
+        self.songs=SONGS
+        self.lights=None
+        self.wrong=""
+        self.mouse=""
+        self.latched=set()
+        self.want_lights=False
+        self.restarting=False
+        self.select(0)
+        root.bind("<KeyPress>",self.key)
+        root.bind("<KeyRelease>",self.key)
+        root.bind("<FocusOut>",self.blur)
+        root.bind("<ButtonRelease-1>",self.release)
+        root.protocol("WM_DELETE_WINDOW",self.close)
+        self.canvas.bind("<Configure>",self.on_resize)
+        root.bind("<F11>",self.full_key)
+        root.bind("<KeyRelease-F11>",lambda e:setattr(self,"f11_down",False))
+        self.poll()
+
+    def on_resize(self,event):
+        if event.width<100 or event.height<100:
+            return
+        self.canvas.resize(event.width,event.height)
+        self.stage.pointer=None
+        self.draw()
+
+    def full_key(self,event):
+        if not self.f11_down:
+            self.f11_down=True
+            self.toggle_fullscreen()
+        return "break"
+
+    def toggle_fullscreen(self):
+        self.stage.dismiss()
+        self.fullscreen=not self.fullscreen
+        self.root.attributes("-fullscreen",self.fullscreen)
+        self.root.update_idletasks()
+        self.canvas.resize(max(1,self.canvas.winfo_width()),max(1,self.canvas.winfo_height()))
+        self.stage.pointer=None
+        self.draw()
+
+    def difficulty(self,hard):
+        if hard == self.hard:
+            return
+        free = not self.song
+        self.silence()
+        self.hard=hard
+        self.songs=ADVANCED if hard else SONGS
+        self.octave=0
+        self.select(-1 if self.index==-1 else (3 if free else 0))
+
+    def shift(self,delta):
+        if self.hard:
+            self.silence()
+            self.octave=max(-2,min(2,self.octave+delta))
+            self.draw()
+
+    def select(self,i):
+        self.silence()
+        self.index=i
+        self.fresh=set()
+        self.voices=None
+        if i==-1:
+            keys=KEYS if self.hard else HOME
+            melody=self.tracks[self.track_index][1]
+            if self.hard and self.partner is not None:
+                melody=merge_tracks(melody,self.tracks[self.partner][1])
+            self.line=melody
+            if self.hard:
+                try:
+                    self.voices=chord_steps(melody.groups,KEYS,NOTES)
+                except ValueError as exc:
+                    self.hard=False
+                    self.songs=SONGS
+                    self.octave=0
+                    self.select(-1)
+                    messagebox.showinfo("已切换简单模式",str(exc),parent=self.root)
+                    return
+                self.song=["".join(step) for step in self.voices]
+            else:
+                self.song=map_keys(melody,keys,[NOTES[KEYS.index(k)] for k in keys])
+        elif i==4:
+            self.song=ADVANCED["和弦练习"].split()
+        else:
+            self.song=list(self.songs.values())[i].replace(" ","")
+        self.pos=self.errors=0
+        self.draw()
+        if self.metronome and self.song:
+            self.count_in()
+
+    def prism_demo(self):
+        demo=Path(__file__).parent/"assets"/"晨光.mid"
+        # Keep the imported song available in the library.
+        if not self.demo_active:
+            self.before_demo=(self.tracks,self.filename,self.track_index,self.partner)
+        self.demo_active=True
+        self.tracks=load_tracks(demo)
+        self.track_index=0
+        self.partner=1
+        self.filename=demo.stem
+        self.hard=True
+        self.songs=ADVANCED
+        self.octave=0
+        self.select(-1)
+
+    def restore_import(self):
+        self.tracks,self.filename,self.track_index,self.partner=self.before_demo
+        self.demo_active=False
+        self.before_demo=None
+        self.select(-1)
+
+    def import_midi(self):
+        if self.loading:
+            return
+        path=filedialog.askopenfilename(parent=self.root,title="选择 MIDI 曲子",
+            filetypes=[("MIDI 曲子","*.mid *.midi"),("所有文件","*.*")])
+        if not path:
+            return
+        self.loading=True
+        self.draw()
+        results=self.import_result
+        def parse():
+            try:
+                results.put((Path(path).stem,load_tracks(path),None))
+            except Exception as exc:
+                results.put(("",[],str(exc) if isinstance(exc,ValueError) else "无法读取，请检查文件是否完整。"))
+        threading.Thread(target=parse,daemon=True).start()
+
+    def finish_import(self):
+        try:
+            name,tracks,error=self.import_result.get_nowait()
+        except queue.Empty:
+            return
+        self.loading=False
+        if error:
+            self.draw()
+            messagebox.showerror("导入失败",error,parent=self.root)
+            return
+        self.demo_active=False
+        self.before_demo=None
+        self.filename=name
+        self.tracks=tracks
+        self.track_index=preferred(tracks)
+        self.partner=None
+        self.octave=0
+        self.select(-1)
+
+    def choose_track(self):
+        popup=tk.Toplevel(self.root)
+        popup.title("MIDI 设置 · 单轨与双手合练")
+        popup.transient(self.root)
+        popup.geometry(f"470x416+{self.root.winfo_rootx()+210}+{self.root.winfo_rooty()+72}")
+        popup.configure(bg=BG)
+        tk.Label(popup,text="主音轨  ·  单独练习时播放这一轨",bg=BG,fg=TEXT,
+                 font=("Microsoft YaHei UI",11)).pack(anchor="w",padx=16,pady=(14,0))
+        body=tk.Frame(popup,bg=BG)
+        body.pack(fill="both",expand=True,padx=14,pady=12)
+        scroll=tk.Scrollbar(body)
+        scroll.pack(side="right",fill="y")
+        choices=tk.Listbox(body,height=5,bg=CARD,fg=TEXT,selectbackground=MINT,selectforeground=BG,
+                           font=("Microsoft YaHei UI",11),borderwidth=0,highlightthickness=0,
+                           yscrollcommand=scroll.set,exportselection=False)
+        scroll.config(command=choices.yview)
+        choices.pack(fill="both",expand=True)
+        for i,(name,notes) in enumerate(self.tracks,1):
+            choices.insert("end",f"  {i} · {name[:24]}    ·    {len(notes)} 组")
+        choices.selection_set(self.track_index)
+        choices.activate(self.track_index)
+        choices.see(self.track_index)
+        enabled=tk.BooleanVar(popup,value=self.partner is not None)
+        allowed=len(self.tracks)>1 and self.tracks[0][1].synchronous
+        companion=ttk.Combobox(popup,state="disabled",font=("Microsoft YaHei UI",10))
+        candidates=[]
+        def update_choices(event=None):
+            if not choices.curselection():
+                return
+            main=choices.curselection()[0]
+            current=companion.current()
+            previous=candidates[current] if current>=0 else self.partner
+            candidates[:]=[i for i in range(len(self.tracks)) if i!=main]
+            companion.configure(values=[f"{i+1} · {self.tracks[i][0][:32]}" for i in candidates],
+                                state="readonly" if enabled.get() and allowed else "disabled")
+            if candidates:
+                companion.current(candidates.index(previous) if previous in candidates else 0)
+        tk.Checkbutton(popup,text="双手合练  ·  合并主音轨和下方音轨",variable=enabled,
+                       command=update_choices,state="normal" if allowed else "disabled",
+                       bg=BG,fg=MINT,selectcolor=CARD,activebackground=BG,activeforeground=TEXT,
+                       font=("Microsoft YaHei UI",11)).pack(anchor="w",padx=14)
+        companion.pack(fill="x",padx=16,pady=6)
+        note=("合练会切换至困难模式。取消勾选可单练主音轨。" if allowed else
+              "只有一条可弹音轨，可直接跟弹。" if len(self.tracks)==1 else
+              "此文件的音轨使用独立时间线，只支持单轨练习。")
+        tk.Label(popup,text=note,fg=MUTED,bg=BG).pack(anchor="w",padx=16,pady=(0,10))
+        choices.bind("<<ListboxSelect>>",update_choices)
+        update_choices()
+        def choose(event=None):
+            if not choices.curselection():
+                return
+            self.track_index=choices.curselection()[0]
+            self.partner=None
+            if allowed and enabled.get():
+                self.partner=candidates[companion.current()]
+                self.hard=True
+                self.songs=ADVANCED
+            popup.destroy()
+            self.select(-1)
+        tk.Button(popup,text="开始跟弹",command=choose,bg=MINT,fg=BG,
+                  relief="flat",width=18).pack(pady=(0,12))
+        choices.bind("<Double-Button-1>",choose)
+        popup.bind("<Return>",choose)
+        popup.bind("<Escape>",lambda e:popup.destroy())
+        popup.grab_set()
+        choices.focus_set()
+
+    def blur(self,event):
+        self.f11_down=False
+        self.shift_down=False
+        self.sustain_latched=False
+        self.apply_sustain(force=True)
+        if self.metronome:
+            self.metronome=False
+            self.stop_metro()
+            self.draw()
+        self.stop_count()
+        self.silence()
+
+    def silence(self):
+        for k in self.held.copy():
+            self.up(k)
+        self.mouse=self.wrong=""
+        self.latched.clear()
+        if self.shift_down:
+            self.shift_down=False
+            self.apply_sustain()
+
+    def program_name(self):
+        return self.PROGRAMS[self.program][1]
+
+    def send_program(self):
+        if self.audio:
+            self.midi.midiOutShortMsg(self.handle,0xC0 | (self.PROGRAMS[self.program][0]<<8))
+
+    def cycle_program(self):
+        self.program=(self.program+1)%len(self.PROGRAMS)
+        self.send_program()
+        self.draw()
+
+    def sustain_on(self):
+        return self.shift_down or self.sustain_latched
+
+    def apply_sustain(self,force=False):
+        on=self.sustain_on()
+        if force or on!=self.sustain_sent:
+            self.sustain_sent=on
+            if self.audio:
+                self.midi.midiOutShortMsg(self.handle,0xB0 | (64<<8) | ((127 if on else 0)<<16))
+        self.draw()
+
+    def toggle_sustain(self):
+        self.sustain_latched=not self.sustain_latched
+        self.apply_sustain()
+
+    def beat_ms(self):
+        return round(60000/self.bpm)
+
+    def metro_click(self,accent):
+        if self.audio:
+            note=76 if accent else 77
+            self.midi.midiOutShortMsg(self.handle,0x99 | (note<<8) | ((112 if accent else 84)<<16))
+
+    def metro_fire(self):
+        self.metro_job=None
+        accent=self.metro_beat%4==0
+        self.metro_click(accent)
+        if self.stage:
+            self.stage.beat_flash(accent)
+        self.metro_beat+=1
+        self.metro_job=self.root.after(self.beat_ms(),self.metro_fire)
+
+    def start_metro(self):
+        self.stop_metro()
+        self.metro_beat=0
+        self.metro_fire()
+
+    def stop_metro(self):
+        if self.metro_job is not None:
+            self.root.after_cancel(self.metro_job)
+            self.metro_job=None
+
+    def toggle_metronome(self):
+        self.metronome=not self.metronome
+        if self.metronome:
+            self.start_metro()
+        else:
+            self.stop_metro()
+        self.draw()
+
+    def cycle_bpm(self):
+        steps=self.BPM_STEPS
+        i=steps.index(self.bpm) if self.bpm in steps else 0
+        self.bpm=steps[(i+1)%len(steps)]
+        if self.metronome:
+            self.start_metro()
+        self.draw()
+
+    def count_fire(self):
+        self.count_job=None
+        if self.count_left<=0:
+            return
+        accent=self.count_left==4
+        self.metro_click(accent)
+        if self.stage:
+            self.stage.beat_flash(accent)
+        self.count_left-=1
+        if self.count_left>0:
+            self.count_job=self.root.after(self.beat_ms(),self.count_fire)
+
+    def stop_count(self):
+        if self.count_job is not None:
+            self.root.after_cancel(self.count_job)
+            self.count_job=None
+        self.count_left=0
+
+    def count_in(self):
+        self.stop_count()
+        if self.metronome:
+            self.start_metro()
+            return
+        self.count_left=4
+        self.count_fire()
+
+    def key(self,e):
+        if self.stage.menu and e.type==tk.EventType.KeyPress:
+            return
+        if e.keysym in ("Shift_L","Shift_R"):
+            if e.type==tk.EventType.KeyPress:
+                if not self.shift_down:
+                    self.shift_down=True
+                    self.apply_sustain()
+            elif self.shift_down:
+                self.shift_down=False
+                self.apply_sustain()
+            return
+        if e.type==tk.EventType.KeyPress and e.keycode==32:
+            self.select(self.index)
+        elif self.hard and e.keycode in (38,40) and e.type==tk.EventType.KeyPress:
+            self.shift(1 if e.keycode==38 else -1)
+        elif e.keycode in map(ord,KEYS if self.hard else HOME):
+            k=chr(e.keycode)
+            if e.type==tk.EventType.KeyPress:
+                # Windows Tk uses 0x08 for Num Lock and 0x20000 for Alt.
+                if not e.state & 0x20004:
+                    self.down(k)
+            else:
+                self.up(k)
+
+    def pitch(self,k):
+        n=NOTES[KEYS.index(k)]
+        if self.index==-1 and self.pos<len(self.song) and k in self.song[self.pos]:
+            n=(self.voices[self.pos][k] if self.voices is not None else self.line[self.pos])
+        return max(0,min(127,n+12*self.octave))
+
+    def sound(self,k,on):
+        if self.audio:
+            if on:
+                n=self.pitch(k)
+                self.playing[k]=n
+            else:
+                n=self.playing.pop(k,None)
+                if n is None:
+                    return
+            self.midi.midiOutShortMsg(self.handle,(0x90 if on else 0x80) |
+                (n<<8) | (92<<16))
+
+    def down(self,k):
+        if k in self.held:
+            return
+        self.held.add(k)
+        self.sound(k,True)
+        self.wrong=""
+        if self.pos<len(self.song):
+            step=self.song[self.pos]
+            if k in step:
+                if len(step)==1:
+                    self.pos+=1
+                else:
+                    self.fresh.add(k)
+                    if self.fresh.issuperset(step):
+                        self.fresh.clear()
+                        self.pos+=1
+                        for note in getattr(self,"latched",set()).copy():
+                            self.up(note)
+                        if hasattr(self,"latched"):
+                            self.latched.clear()
+            else:
+                self.errors+=1
+                self.wrong=k
+        self.draw()
+
+    def up(self,k):
+        if k in self.held:
+            self.held.remove(k)
+            if hasattr(self,"fresh"):
+                self.fresh.discard(k)
+            self.sound(k,False)
+            if k==self.wrong:
+                self.wrong=""
+            self.draw()
+
+    def click(self,k):
+        if k in self.latched:
+            self.latched.remove(k)
+            self.up(k)
+            return
+        if k in self.held:
+            return
+        step=self.song[self.pos] if self.pos<len(self.song) else ""
+        if len(step)>1 and k in step and len(self.fresh)+1<len(step):
+            self.latched.add(k)
+        else:
+            self.mouse=k
+        self.down(k)
+
+    def release(self,e):
+        if self.mouse:
+            self.up(self.mouse)
+            self.mouse=""
+
+    def hands(self,pos):
+        return hands_ui.split(self.song[pos]) if pos<len(self.song) else ("","")
+
+    def sync_light(self):
+        if self.lights:
+            now=self.song[self.pos] if self.pos<len(self.song) else ""
+            keys=now if self.song else "".join(sorted(getattr(self,"held",())))
+            if keys:
+                left,right=hands_ui.split(keys)
+                palette=tuple(map(hands_ui.rgb,getattr(self,"palette",hands_ui.DEFAULT)))
+                self.lights.target=(now,"",self.wrong,(0,0,0),
+                                    tuple(sorted(getattr(self,"fresh",()))),left,right,palette)
+            else:
+                self.lights.target=("", "", self.wrong)
+
+    def connect(self):
+        self.lights=Lights()
+        self.sync_light()
+        self.lights.start()
+
+    def toggle(self):
+        self.want_lights=not self.want_lights
+        if self.want_lights:
+            self.reconnect()
+        elif self.lights:
+            self.restarting=False
+            self.lights.stop()
+        self.draw()
+
+    def reconnect(self):
+        self.want_lights=True
+        if self.lights and self.lights.is_alive():
+            self.restarting=True
+            self.lights.stop()
+        else:
+            self.restarting=False
+            self.connect()
+        self.draw()
+
+    def poll(self):
+        if self.loading:
+            self.finish_import()
+        if self.lights and not self.lights.is_alive():
+            if self.restarting and self.want_lights:
+                self.restarting=False
+                self.connect()
+            else:
+                self.want_lights=False
+        status=(self.lights.status if self.lights else "", self.want_lights,self.restarting)
+        if status!=getattr(self,"status",None):
+            self.status=status
+            self.draw()
+        self.poll_id=self.root.after(30,self.poll)
+
+    def close(self):
+        self.stop_metro()
+        self.stop_count()
+        self.silence()
+        self.root.after_cancel(self.poll_id)
+        if self.pending_draw is not None:
+            self.root.after_cancel(self.pending_draw)
+        self.stage.dispose()
+        self.icon=None
+        if self.lights:
+            self.lights.stop()
+        if self.audio:
+            if self.sustain_sent:
+                self.midi.midiOutShortMsg(self.handle,0xB0 | (64<<8))
+            self.midi.midiOutReset(self.handle)
+            self.midi.midiOutClose(self.handle)
+        self.root.destroy()
+        self.stage=None
+
+    def draw(self):
+        self.sync_light()
+        if self.pending_draw is None:
+            self.pending_draw=self.root.after_idle(self.paint)
+
+    def paint(self):
+        if self.pending_draw is not None:
+            self.root.after_cancel(self.pending_draw)
+            self.pending_draw=None
+        self.stage.paint()
+
+if __name__=="__main__":
+    window=tk.Tk()
+    import sys
+    app = Piano(window)
+    if "--prism" in sys.argv:
+        app.prism_demo()
+    elif "--duet" in sys.argv:
+        demo=Path(__file__).with_name("双手练习-晨光.mid")
+        app.tracks=load_tracks(demo)
+        app.filename=demo.stem
+        app.difficulty(True)
+        app.partner=1
+        app.select(-1)
+    elif "--chords" in sys.argv:
+        app.difficulty(True)
+        app.select(4)
+    if "--lights" in sys.argv:
+        window.after(250, app.toggle)
+    window.mainloop()
+
