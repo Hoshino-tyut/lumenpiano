@@ -126,6 +126,7 @@ class Piano:
         return "break"
 
     def toggle_fullscreen(self):
+        self.stage.reveal()
         self.stage.dismiss()
         self.fullscreen=not self.fullscreen
         self.root.attributes("-fullscreen",self.fullscreen)
@@ -191,6 +192,7 @@ class Piano:
         self.auto_done=False
         if self.stage:
             self.stage.flow.reset(self.pos)
+            self.stage.reveal()
         self.draw()
         if self.metronome and self.song:
             self.count_in()
@@ -258,6 +260,7 @@ class Piano:
         self.auto_done=False
         if self.stage:
             self.stage.flow.reset(pos)
+            self.stage.reveal()
         self.silence()
         self.fresh.clear()
         self.draw()
@@ -301,6 +304,7 @@ class Piano:
         self.auto_numbers=[]
         if self.stage:
             self.stage.flow.reset(start)
+            self.stage.reveal()
         self.autoplay_step()
 
     def autoplay_step(self):
@@ -352,6 +356,8 @@ class Piano:
         self.pos=len(self.song)
         self.autoplay=False
         self.auto_done=True
+        if self.stage:
+            self.stage.reveal()
         self.draw()
 
     def stop_autoplay(self):
@@ -365,6 +371,8 @@ class Piano:
         self.auto_numbers=[]
         self.auto_group=""
         self.held=set()
+        if self.stage:
+            self.stage.reveal()
         self.draw()
 
     def toggle_autoplay(self):
@@ -694,6 +702,9 @@ class Piano:
                     start=getattr(self,"start_time",None)
                     if start is not None:
                         self.elapsed=perf_counter()-start
+                    stage=getattr(self,"stage",None)
+                    if stage:
+                        stage.reveal()
             else:
                 self.errors+=1
                 self.combo=0

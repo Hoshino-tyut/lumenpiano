@@ -20,6 +20,7 @@ RED="#ff7485"
 PURPLE="#bfabff"
 INK="#10241e"
 NEUTRAL="#6f8fc4"
+IDLE_SECONDS=3.0
 
 
 def blend(a,b,t):
@@ -48,6 +49,9 @@ class Stage:
         self.spark_state=None
         self.progress_state=None
         self.beat_reset=None
+        self.immersive=False
+        self.last_activity=perf_counter()
+        self.idle_job=self.c.after(400,self.idle_check)
         self.positions={}
         self.c.bind("<Button-3>",self.dismiss)
         self.focus=None
@@ -62,6 +66,7 @@ class Stage:
 
     def escape(self,event):
         self.focus=None
+        self.reveal()
         if self.menu:
             self.dismiss()
         elif self.p.fullscreen:
@@ -91,6 +96,10 @@ class Stage:
                     return i
 
     def click(self,e):
+        self.last_activity=perf_counter()
+        if self.immersive:
+            self.reveal()
+            return
         self.focus=None
         self.pointer=self.c.logical(e.x,e.y)
         i=self.locate()
@@ -100,10 +109,46 @@ class Stage:
             self.dismiss()
 
     def motion(self,e):
+        if e is None:
+            self.pointer=None
+            self.highlight()
+            return
+        self.last_activity=perf_counter()
+        if self.immersive:
+            self.immersive=False
+            self.pointer=self.c.logical(e.x,e.y)
+            self.p.draw()
+            return
         old=self.locate()
-        self.pointer=self.c.logical(e.x,e.y) if e else None
+        self.pointer=self.c.logical(e.x,e.y)
         if old!=self.locate():
             self.highlight()
+
+    def reveal(self):
+        self.last_activity=perf_counter()
+        if self.immersive:
+            self.immersive=False
+            self.pointer=None
+            if self.p:
+                self.p.draw()
+
+    def idle_check(self):
+        self.idle_job=None
+        p=self.p
+        if p is None:
+            return
+        try:
+            idle=perf_counter()-self.last_activity>=IDLE_SECONDS
+            finished=bool(p.song) and p.pos>=len(p.song)
+            chrome_hover=bool(self.pointer) and (self.pointer[1]<50 or self.pointer[1]>639)
+            if (not self.immersive and idle and not self.menu and not finished
+                    and not chrome_hover and self.c.grab_current() is None):
+                self.immersive=True
+                self.pointer=None
+                p.draw()
+        finally:
+            if self.p is not None:
+                self.idle_job=self.c.after(400,self.idle_check)
 
     def highlight(self):
         self.c.delete("hover")
@@ -156,6 +201,9 @@ class Stage:
         if self.beat_reset is not None:
             self.c.after_cancel(self.beat_reset)
             self.beat_reset=None
+        if self.idle_job is not None:
+            self.c.after_cancel(self.idle_job)
+            self.idle_job=None
         self.images.clear()
         self.fonts.clear()
         self.regions.clear()
@@ -186,6 +234,7 @@ class Stage:
             self.p.draw()
 
     def show(self,menu):
+        self.reveal()
         self.p.silence()
         self.focus=None
         self.menu=menu
@@ -209,7 +258,8 @@ class Stage:
                 p.autoplay,p.auto_done,p.show_note_letters,p.show_key_letters,
                 p.show_pitch_names,p.show_colors,p.loading,
                 p.filename,id(p.song),p.index,p.track_index,p.partner,p.want_lights,
-                p.restarting,p.audio,str(p.lights.status) if p.lights else "",self.menu)
+                p.restarting,p.audio,str(p.lights.status) if p.lights else "",self.menu,
+                self.immersive)
         rebuild=self.layout!=layout
         if rebuild:
             self.layout=layout
@@ -223,8 +273,10 @@ class Stage:
             self.spark_state=self.progress_state=None
             self.images.draw(0,0,fx.backdrop,W,H,STRIKE,anchor="nw")
             self.keys=self.geometry(p.hard)
-            self.chrome(now)
-        self.progress(now)
+            if not self.immersive:
+                self.chrome(now)
+        if not self.immersive:
+            self.progress(now)
         self.keyboard(now,rebuild)
         if self.menu:
             self.stop_motion()
@@ -236,6 +288,8 @@ class Stage:
 
     def progress(self,now):
         p=self.p
+        if self.immersive:
+            return
         signature=(p.pos,p.errors,tuple(sorted(p.held)) if not p.song else None,p.autoplay,p.auto_done)
         if self.progress_state==signature:
             return

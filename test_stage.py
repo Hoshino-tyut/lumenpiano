@@ -458,6 +458,35 @@ class StageTests(unittest.TestCase):
         texts=[p.canvas.itemcget(i,"text") for i in p.canvas.find_all() if p.canvas.type(i)=="text"]
         self.assertTrue(any(t.endswith("…") for t in texts),texts)
 
+    def test_immersive_hides_chrome_until_mouse_moves(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        self.assertFalse(p.stage.immersive)
+        self.assertTrue([r for r in p.stage.regions if r[1]<50])
+        p.stage.last_activity=perf_counter()-10
+        p.canvas.after_cancel(p.stage.idle_job)
+        p.stage.idle_job=None
+        p.stage.idle_check()
+        self.root.update()
+        self.assertTrue(p.stage.immersive)
+        self.assertEqual([r for r in p.stage.regions if r[1]<50],[])
+        self.assertTrue([r for r in p.stage.regions if r[1]>=390])
+        p.canvas.event_generate("<Motion>",x=500,y=300)
+        self.root.update()
+        self.assertFalse(p.stage.immersive)
+        self.root.update()
+        self.assertTrue([r for r in p.stage.regions if r[1]<50])
+        p.stage.last_activity=perf_counter()-10
+        p.canvas.after_cancel(p.stage.idle_job)
+        p.stage.idle_job=None
+        p.stage.idle_check()
+        self.root.update()
+        self.assertTrue(p.stage.immersive)
+        p.select(0)
+        self.root.update()
+        self.assertFalse(p.stage.immersive)
+
     def test_result_card_and_autoplay_controls(self):
         p=self.app
         p.prism_demo()
