@@ -2,6 +2,7 @@
 from pathlib import Path
 from io import BytesIO
 import mido
+from transpose import transpose_pitches
 
 
 class Melody(list):
@@ -10,6 +11,17 @@ class Melody(list):
         self.ticks=sorted(line)
         self.groups=[tuple(sorted(line[t])) for t in self.ticks]
         super().__init__(group[-1] for group in self.groups)
+
+
+def transpose_melody(melody,semitones):
+    """Return a new Melody with all pitches shifted by semitones (clamped to 0..127)."""
+    if not semitones:
+        return melody
+    line={}
+    for tick,group in zip(melody.ticks,melody.groups):
+        shifted=[max(0,min(127,p)) for p in transpose_pitches(group,semitones)]
+        line[tick]=set(shifted)
+    return Melody(line,synchronous=melody.synchronous)
 
 
 def merge_tracks(a,b):

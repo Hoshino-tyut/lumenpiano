@@ -167,13 +167,13 @@ class PianoAnimationTests(unittest.TestCase):
         p.down("S")
         p.up("S")
         p.down("A")
-        self.assertEqual(p.lights.target[:2], ("AD", "G"))
+        self.assertEqual(p.lights.target[:2], ("AD", ""))
         p.down("D")
-        self.assertEqual(p.lights.target[:2], ("G", "H"))
+        self.assertEqual(p.lights.target[:2], ("G", ""))
         p.song = ""
         p.down("F")
         self.assertEqual(p.lights.animate.call_args_list,
-                         [call("S", wrong=True), call("A", wrong=False), call("D", wrong=False)])
+                         [call("S", wrong=True)])
 
     def test_silence_escape_blur_and_jump(self):
         p = self.p
@@ -189,4 +189,4 @@ class PianoAnimationTests(unittest.TestCase):
         p.lights.clear_animations.reset_mock()
         p.jump(1)
         p.lights.clear_animations.assert_called_once_with()
-        self.assertEqual(p.lights.target[:2], ("G", "AD"))
+        self.assertEqual(p.lights.target[:2], ("G", ""))

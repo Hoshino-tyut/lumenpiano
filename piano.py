@@ -1,4 +1,6 @@
 import ctypes as ct
+import subprocess
+import sys
 import tkinter as tk
 from time import perf_counter
 from motion import Viewport, STEP_SECONDS
@@ -9,7 +11,10 @@ from pathlib import Path
 import threading
 import queue
 import hand_colors as hands_ui
-from midi_import import load_tracks, preferred, map_keys, pitch_name, chord_steps, merge_tracks
+from midi_import import load_tracks, preferred, map_keys, pitch_name, chord_steps, merge_tracks, transpose_melody
+from stats import PracticeStats
+from stats_dialog import show_stats_dialog
+from transpose import best_transpose
 
 HOME = "ASDFGHJKL"
 KEYS = "ZXCVBNM" + HOME + "QWERTYUIOP"
@@ -32,7 +37,7 @@ class Piano:
 
     def __init__(self,root):
         self.root=root
-        root.title("LumenPiano · 拾光琴  /  T88 Piano")
+        root.title("LumenPiano · 拾光琴  /  T88 Piano  [v0.9.1]")
         root.resizable(False,False)
         self.fullscreen=False
         self.f11_down=False
@@ -80,6 +85,10 @@ class Piano:
         self.show_key_letters=True
         self.show_pitch_names=True
         self.show_colors=True
+        self.auto_transpose=False
+        self.transpose_semitones=0
+        self.stats=PracticeStats()
+        self._reset_session_stats()
         self.send_program()
         self.held=set()
         self.playing={}
@@ -164,6 +173,13 @@ class Piano:
             melody=self.tracks[self.track_index][1]
             if self.hard and self.partner is not None:
                 melody=merge_tracks(melody,self.tracks[self.partner][1])
+            self.transpose_semitones=0
+            if self.hard and getattr(self,"auto_transpose",False):
+                flat=[p for group in melody.groups for p in group]
+                semitones=best_transpose(flat)["semitones"]
+                if semitones:
+                    melody=transpose_melody(melody,semitones)
+                    self.transpose_semitones=semitones
             self.line=melody
             if self.hard:
                 try:
@@ -192,6 +208,7 @@ class Piano:
         self.elapsed=0.0
         self.start_time=perf_counter()
         self.auto_done=False
+        self._reset_session_stats()
         if self.stage:
             self.stage.flow.reset(self.pos)
             self.stage.reveal()
@@ -234,6 +251,71 @@ class Piano:
         self.loop_a=self.loop_b=None
         self.draw()
 
+    def _reset_session_stats(self):
+        self._hits=0
+        self._key_hits={}
+        self._key_misses={}
+        self._pitch_hits={}
+        self._pitch_misses={}
+        self._session_recorded=False
+
+    def _current_song_name(self):
+        if getattr(self,"index",0)==-1:
+            return getattr(self,"filename","") or "MIDI 曲目"
+        songs=getattr(self,"songs",SONGS)
+        names=list(songs)
+        idx=getattr(self,"index",0)
+        return names[idx] if 0<=idx<len(names) else "未知曲目"
+
+    def _record_hit(self,k):
+        if not hasattr(self,"_key_hits"):
+            self._reset_session_stats()
+        self._hits+=1
+        self._key_hits[k]=self._key_hits.get(k,0)+1
+        if k in KEYS and hasattr(self,"index") and hasattr(self,"octave"):
+            pname=pitch_name(self.pitch(k))
+            self._pitch_hits[pname]=self._pitch_hits.get(pname,0)+1
+
+    def _record_miss(self,k):
+        if not hasattr(self,"_key_misses"):
+            self._reset_session_stats()
+        self._key_misses[k]=self._key_misses.get(k,0)+1
+        if k in KEYS and hasattr(self,"index") and hasattr(self,"octave"):
+            pname=pitch_name(self.pitch(k))
+            self._pitch_misses[pname]=self._pitch_misses.get(pname,0)+1
+
+    def _commit_session_stats(self):
+        stats=getattr(self,"stats",None)
+        if stats is None or getattr(self,"_session_recorded",False):
+            return
+        self._session_recorded=True
+        stats.record_practice(
+            self._current_song_name(),
+            getattr(self,"_hits",0),
+            getattr(self,"errors",0),
+            getattr(self,"max_combo",0),
+            key_hits=getattr(self,"_key_hits",None),
+            key_misses=getattr(self,"_key_misses",None),
+            pitch_hits=getattr(self,"_pitch_hits",None),
+            pitch_misses=getattr(self,"_pitch_misses",None),
+        )
+        try:
+            stats.save()
+        except OSError:
+            pass
+
+    def open_stats(self):
+        if getattr(self,"stats",None) is None:
+            self.stats=PracticeStats()
+        return show_stats_dialog(self.root,self.stats)
+
+    def toggle_auto_transpose(self):
+        self.auto_transpose=not getattr(self,"auto_transpose",False)
+        if getattr(self,"index",0)==-1 and getattr(self,"tracks",None):
+            self.select(-1)
+        else:
+            self.draw()
+
     def wrap_loop(self):
         if self.loop_on() and self.pos>self.loop_b:
             self.pos=self.loop_a
@@ -243,6 +325,7 @@ class Piano:
             self.fresh.clear()
             if self.stage:
                 self.stage.flow.reset(self.pos)
+            self._reset_session_stats()
             self.silence()
             self.preview_paused=False
             return True
@@ -261,6 +344,7 @@ class Piano:
         self.elapsed=0.0
         self.start_time=perf_counter()
         self.auto_done=False
+        self._reset_session_stats()
         if self.stage:
             self.stage.flow.reset(pos)
             self.stage.reveal()
@@ -695,6 +779,7 @@ class Piano:
         if guided:
             step=self.song[self.pos]
             if k in step:
+                self._record_hit(k)
                 self.combo=getattr(self,"combo",0)+1
                 if self.combo>getattr(self,"max_combo",0):
                     self.max_combo=self.combo
@@ -715,16 +800,18 @@ class Piano:
                     start=getattr(self,"start_time",None)
                     if start is not None:
                         self.elapsed=perf_counter()-start
+                    self._commit_session_stats()
                     stage=getattr(self,"stage",None)
                     if stage:
                         stage.reveal()
             else:
+                self._record_miss(k)
                 self.errors+=1
                 self.combo=0
                 self.wrong=k
         self.draw()
-        if guided and hasattr(self.lights,"animate"):
-            self.lights.animate(k,wrong=bool(self.wrong))
+        if guided and self.wrong and hasattr(self.lights,"animate"):
+            self.lights.animate(k,wrong=True)
 
     def up(self,k):
         if k in self.held:
@@ -768,10 +855,6 @@ class Piano:
                 now=getattr(self,"auto_group","")
             else:
                 now=self.song[self.pos] if self.pos<len(self.song) else ""
-                if now and not getattr(self,"preview_paused",False):
-                    nxt=self.loop_a if Piano.loop_on(self) and self.pos==self.loop_b else self.pos+1
-                    if nxt<len(self.song):
-                        upcoming=self.song[nxt]
             keys=now if self.song else "".join(sorted(getattr(self,"held",())))
             if keys:
                 left,right=hands_ui.split(keys)
@@ -834,6 +917,8 @@ class Piano:
         self.icon=None
         if self.lights:
             self.lights.stop()
+            if hasattr(self.lights,"is_alive") and self.lights.is_alive():
+                self.lights.join(timeout=0.8)
         if self.audio:
             if self.sustain_sent:
                 self.midi.midiOutShortMsg(self.handle,0xB0 | (64<<8))
@@ -841,6 +926,11 @@ class Piano:
             self.midi.midiOutClose(self.handle)
         self.root.destroy()
         self.stage=None
+
+    def restart(self):
+        args=[sys.executable, *sys.argv]
+        self.close()
+        subprocess.Popen(args)
 
     def draw(self):
         self.sync_light()

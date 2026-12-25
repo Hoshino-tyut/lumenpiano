@@ -467,11 +467,14 @@ class Stage:
                    ("重新连接 T88",p.reconnect,False),
                    ("左右手灯光颜色",lambda:hands.settings(p),False),
                    ("练习设置（速度/循环）",lambda:practice.settings(p),False),
+                   ("练习报告与弱项",p.open_stats,False),
+                   ("MIDI 自动移调（白键适配）",p.toggle_auto_transpose,getattr(p,"auto_transpose",False)),
                    ("停止演示" if p.autoplay else "自动演示当前曲目",p.toggle_autoplay,p.autoplay)]
             if p.tracks:
                 items.append(("音轨与合练设置",p.choose_track,False))
             items.append(("退出全屏    F11" if p.fullscreen else "全屏    F11",p.toggle_fullscreen,False))
             items.append(("重新开始    空格",lambda:p.select(p.index),False))
+            items.append(("重启加载最新版",p.restart,False))
         self.regions.clear()
         h=61+len(items)*41
         self.box(x,50,264,h,"#061632",14,outline="#45649a")
