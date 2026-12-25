@@ -13,16 +13,55 @@ LED = {**dict(zip("QWERTYUIOP",range(38,48))),
        **dict(zip("ZXCVBNM",range(74,81)))}
 START = frame(4,32,{9:9})
 
-def reports(now="", upcoming="", wrong="", default=(0,0,0), held=(), left='', right='', palette=((12,82,225),(235,86,6))):
+_PALETTE = ((12,82,225),(235,86,6))
+
+def _colors(now="", upcoming="", wrong="", held=(), left="", right="", palette=_PALETTE,
+            *, highlight=(0,175,145)):
     colors = {LED[k]:(60,24,0) for k in upcoming}
-    colors.update({LED[k]:(0,175,145) for k in now})
+    colors.update({LED[k]:highlight for k in now})
     colors.update({LED[k]:palette[0] for k in left})
     colors.update({LED[k]:palette[1] for k in right})
     if wrong:
         colors[LED[wrong]]=(175,0,12)
     colors.update({LED[k]:(100,50,175) for k in held})
+    return colors
+
+def _pack(colors, default):
     data = b"".join(bytes((i,*colors.get(i,default))) for i in ORDER).ljust(576,b"\0")
     return [b"\0"+data[i:i+64] for i in range(0,576,64)]
+
+def reports(now="", upcoming="", wrong="", default=(0,0,0), held=(), left='', right='', palette=_PALETTE):
+    return _pack(_colors(now, upcoming, wrong, held, left, right, palette), default)
+
+def preview_frames(now, upcoming, *, default=(0,0,0), **state):
+    """循环播放一轮琥珀色预告。当前组保持高亮，分手色和按键反馈优先。"""
+    colors = _colors(now=now, highlight=(0,235,195), **state)
+    targets = {LED[k] for k in upcoming} - colors.keys()
+    pulse = ((48,20,0), (88,38,0), (128,56,0), (88,38,0))
+    return [_pack(colors | dict.fromkeys(targets, rgb), default) for rgb in pulse]
+
+def wrong_flash_frames(key, *, default=(0,0,0), **state):
+    """错键红闪两次，包括仍按住的错键。间隔和末帧恢复 reports 底色。"""
+    colors = _colors(**state)
+    flash = _pack(colors | {LED[key]: (255,0,0)}, default)
+    base = _pack(colors, default)
+    return [flash, base, flash.copy(), base.copy()]
+
+def ripple_frames(key, *, default=(0,0,0), **state):
+    """按对后从中心向三排字母键扩散，保留周围提示，末帧恢复底色。"""
+    colors = _colors(**state)
+    # 三排字母的首个 LED 编号相隔 18，按行列距离扩散，避免跨行回绕。
+    row, col = divmod(LED[key] - LED["Q"], 18)
+    rings = [{LED[key]}, set(), set()]
+    for index in LED.values():
+        y, x = divmod(index - LED["Q"], 18)
+        distance = abs(y - row) + abs(x - col)
+        if 0 < distance < len(rings) and index not in colors:
+            rings[distance].add(index)
+    shades = ((80,255,180), (40,160,110), (20,80,55))
+    frames = [_pack(colors | dict.fromkeys(ring, rgb), default)
+              for ring, rgb in zip(rings, shades)]
+    return frames + [_pack(colors, default)]
 
 def send(dev, packets):
     with dev._io_lock:
