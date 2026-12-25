@@ -6,6 +6,7 @@ import surfaces as fx
 import hand_colors as hands
 import practice
 from midi_import import pitch_name
+from fingering import format_fingering
 
 from motion import W, H, Flow, PITCH, REPEAT_HEIGHT
 STRIKE=354
@@ -323,7 +324,7 @@ class Stage:
         text,box=self.text,self.box
         box(312,160,480,232,"#061632",18,outline="#4b7bc0")
         text(552,196,"练习完成",24,TEXT,"center",True)
-        title=p.filename if p.index==-1 else list(p.songs)[p.index]
+        title=p.catalog_song["title"] if p.index==-2 and getattr(p,"catalog_song",None) else (p.filename if p.index==-1 else list(p.songs)[p.index])
         text(552,226,title,13,MUTED,"center",False,420)
         stats=[("用时",f"{getattr(p,'elapsed',0):.1f} 秒"),("准确率",f"{p.accuracy()}%"),
                ("错键",str(p.errors)),("最高连击",str(getattr(p,"max_combo",0)))]
@@ -331,7 +332,11 @@ class Stage:
             x=372+i*120
             text(x,270,label,12,MUTED,"center")
             text(x,300,value,20,RED if i==2 and p.errors else TEXT,"center",True)
-        text(552,350,"空格再来一次    ·    Esc 松开所有键",14,MUTED,"center")
+        judge=getattr(p,"rhythm_judge",None)
+        if getattr(p,"rhythm_mode",False) and judge is not None:
+            _,g=judge.grade()
+            text(552,328,f"节奏评级 {g['grade']}  ·  得分 {g['score']}  ·  P {g['perfect']} / G {g['good']} / M {g['miss']}",12,MINT,"center",True)
+        text(552,354,"空格再来一次    ·    Esc 松开所有键",14,MUTED,"center")
 
     @staticmethod
     def geometry(hard):
@@ -397,7 +402,7 @@ class Stage:
                     y-=dy*4
                 c.create_line(x-dx*4*f,y,x,y,x,y-dy*4*f,fill=TEXT,width=2)
         self.hit(1000,5,94,36,p.toggle_fullscreen)
-        title=p.filename if p.index==-1 else list(p.songs)[p.index]
+        title=p.catalog_song["title"] if p.index==-2 and getattr(p,"catalog_song",None) else (p.filename if p.index==-1 else list(p.songs)[p.index])
         text(26,86,title,35,TEXT,"w",True,320,"Microsoft YaHei UI")
         mode="和弦练习" if p.index==4 else "自由演奏" if not p.song else "单音跟弹"
         if p.index==-1:
@@ -464,6 +469,7 @@ class Stage:
                 items.append(("晨光  ·  双手示范",p.prism_demo,False))
             elif p.before_demo[0]:
                 items.append((p.before_demo[1],p.restore_import,False))
+            items.append(("扩展曲库（14首）",p.open_catalog,p.index==-2))
             items.append(("＋  导入 MIDI",p.import_midi,False))
         else:
             x,title=817,"设置"
@@ -474,6 +480,8 @@ class Stage:
                    ("练习设置（速度/循环）",lambda:practice.settings(p),False),
                    ("练习报告与弱项",p.open_stats,False),
                    ("MIDI 自动移调（白键适配）",p.toggle_auto_transpose,getattr(p,"auto_transpose",False)),
+                   ("指法数字提示（1–5）",p.toggle_fingering,getattr(p,"show_fingering",False)),
+                   ("节奏闯关模式",p.toggle_rhythm_mode,getattr(p,"rhythm_mode",False)),
                    ("停止演示" if p.autoplay else "自动演示当前曲目",p.toggle_autoplay,p.autoplay)]
             if p.tracks:
                 items.append(("音轨与合练设置",p.choose_track,False))
@@ -558,6 +566,12 @@ class Stage:
 
     def keyboard(self,now,rebuild):
         p=self.p
+        fingers={}
+        if getattr(p,"show_fingering",False) and now:
+            try:
+                fingers=format_fingering(now)
+            except ValueError:
+                fingers={}
         for k,(x,y,w,h) in self.keys.items():
             tint=self.tint(k)
             held=k in p.held
@@ -574,7 +588,8 @@ class Stage:
             if rebuild:
                 self.hit(x-w/2,y-h/2,w,h+5,lambda key=k:p.click(key))
             note=pitch_name(p.pitch(k))
-            style=(color,held,note,p.show_key_letters,p.show_pitch_names)
+            finger=fingers.get(k)
+            style=(color,held,note,p.show_key_letters,p.show_pitch_names,finger)
             if self.key_styles.get(k)==style:
                 continue
             self.key_styles[k]=style
@@ -589,5 +604,8 @@ class Stage:
             if p.show_pitch_names:
                 items.append(self.text(x,y+16 if p.hard else y+23,note,13 if p.hard else 15,
                                        ink if color else "#c0d1ec","center"))
+            if finger:
+                items.append(self.text(x+w*0.33,y-h*0.30,str(finger),11 if p.hard else 13,
+                                       ink,"center",True))
             for item in items:
                 self.c.addtag_withtag(tag,item)

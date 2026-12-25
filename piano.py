@@ -15,6 +15,8 @@ from midi_import import load_tracks, preferred, map_keys, pitch_name, chord_step
 from stats import PracticeStats
 from stats_dialog import show_stats_dialog
 from transpose import best_transpose
+from catalog_dialog import show_catalog_dialog
+from rhythm import RhythmJudge
 
 HOME = "ASDFGHJKL"
 KEYS = "ZXCVBNM" + HOME + "QWERTYUIOP"
@@ -91,6 +93,11 @@ class Piano:
         self.show_colors=True
         self.auto_transpose=False
         self.transpose_semitones=0
+        self.show_fingering=False
+        self.rhythm_mode=False
+        self.rhythm_judge=None
+        self._rhythm_step_start=perf_counter()
+        self.catalog_song=None
         self.stats=PracticeStats()
         self._reset_session_stats()
         self.send_program()
@@ -266,11 +273,13 @@ class Piano:
         self._session_recorded=False
 
     def _current_song_name(self):
-        if getattr(self,"index",0)==-1:
+        idx=getattr(self,"index",0)
+        if idx==-1:
             return getattr(self,"filename","") or "MIDI 曲目"
+        if idx==-2 and getattr(self,"catalog_song",None):
+            return self.catalog_song["title"]
         songs=getattr(self,"songs",SONGS)
         names=list(songs)
-        idx=getattr(self,"index",0)
         return names[idx] if 0<=idx<len(names) else "未知曲目"
 
     def _record_hit(self,k):
@@ -321,6 +330,62 @@ class Piano:
             self.select(-1)
         else:
             self.draw()
+
+    def open_catalog(self):
+        return show_catalog_dialog(self.root,self.select_catalog)
+
+    def select_catalog(self,song):
+        self.stop_accompaniment()
+        if getattr(self,"autoplay",False):
+            self.stop_autoplay()
+        self.stop_count()
+        self.catalog_song=song
+        self.hard=(song["mode"]=="hard")
+        self.songs=ADVANCED if self.hard else SONGS
+        self.octave=0
+        self.index=-2
+        notes=song["notes"]
+        self.song=notes.split(" ") if any(ch.isspace() for ch in notes) else notes
+        self.bpm=song["bpm"]
+        self.loop_a=self.loop_b=None
+        self.pos=0
+        self.preview_paused=False
+        self.errors=0
+        self.combo=0
+        self.max_combo=0
+        self.elapsed=0.0
+        self.start_time=perf_counter()
+        self.auto_done=False
+        self.held.clear()
+        self.fresh.clear()
+        self.voices=None
+        self._reset_session_stats()
+        self._reset_rhythm_judge()
+        if self.stage:
+            self.stage.flow.reset(self.pos)
+            self.stage.reveal()
+        self.draw()
+        if self.metronome and self.song:
+            self.count_in()
+
+    def toggle_fingering(self):
+        self.show_fingering=not getattr(self,"show_fingering",False)
+        self.draw()
+
+    def _reset_rhythm_judge(self):
+        if getattr(self,"rhythm_mode",False):
+            self.rhythm_judge=RhythmJudge(
+                bpm=getattr(self,"bpm",80),
+                total_steps=len(getattr(self,"song",())) or 1,
+            )
+            self._rhythm_step_start=perf_counter()
+        else:
+            self.rhythm_judge=None
+
+    def toggle_rhythm_mode(self):
+        self.rhythm_mode=not getattr(self,"rhythm_mode",False)
+        self._reset_rhythm_judge()
+        self.draw()
 
     def wrap_loop(self):
         if self.loop_on() and self.pos>self.loop_b:
@@ -827,6 +892,12 @@ class Piano:
             for k in self.accompaniment_keys:
                 self.sound(k,True)
         self.pos+=1
+        judge=getattr(self,"rhythm_judge",None)
+        if judge is not None and getattr(self,"rhythm_mode",False):
+            now_t=perf_counter()
+            delta=(now_t-getattr(self,"_rhythm_step_start",now_t))-judge.beat_seconds()
+            judge.judge_hit(delta)
+            self._rhythm_step_start=now_t
         for note in getattr(self,"latched",set()).copy():
             self.up(note)
         if hasattr(self,"latched"):
@@ -876,6 +947,9 @@ class Piano:
                         self.advance_step()
             else:
                 self._record_miss(k)
+                judge=getattr(self,"rhythm_judge",None)
+                if judge is not None and getattr(self,"rhythm_mode",False):
+                    judge.record_miss()
                 self.errors+=1
                 self.combo=0
                 self.wrong=k

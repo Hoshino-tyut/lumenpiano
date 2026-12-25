@@ -4,7 +4,8 @@ from collections.abc import Iterable
 import re
 
 from hand_colors import LEFT_KEYS, RIGHT_KEYS
-from piano import KEYS
+
+KEYS = "ZXCVBNMASDFGHJKLQWERTYUIOP"
 
 
 def _hand_name(hand):
