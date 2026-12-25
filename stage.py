@@ -72,6 +72,7 @@ class Stage:
         elif self.p.fullscreen:
             self.p.toggle_fullscreen()
         self.p.silence()
+        self.p.schedule_accompaniment()
         self.highlight()
 
     def tab(self,e):
@@ -230,6 +231,7 @@ class Stage:
     def dismiss(self,event=None):
         if self.menu:
             self.menu=None
+            self.p.schedule_accompaniment()
             self.focus=None
             self.p.draw()
 
@@ -246,7 +248,7 @@ class Stage:
 
     def paint(self):
         p,c=self.p,self.c
-        now=p.song[p.pos] if p.pos<len(p.song) else ""
+        now=p.practice_keys(p.pos)
         clock=perf_counter()
         if self.last_song is not p.song:
             self.last_song=p.song
@@ -255,7 +257,7 @@ class Stage:
         self.flow.aim(p.pos,clock)
         layout=(c.factor,c.offset,p.fullscreen,p.hard,p.octave,p.palette,p.program,
                 p.shift_down,p.sustain_latched,p.metronome,p.bpm,p.speed,p.loop_a,p.loop_b,
-                p.autoplay,p.auto_done,p.show_note_letters,p.show_key_letters,
+                p.hand_mode,p.autoplay,p.auto_done,p.show_note_letters,p.show_key_letters,
                 p.show_pitch_names,p.show_colors,p.loading,
                 p.filename,id(p.song),p.index,p.track_index,p.partner,p.want_lights,
                 p.restarting,p.audio,str(p.lights.status) if p.lights else "",self.menu,
@@ -402,6 +404,8 @@ class Stage:
             mode="双手合练" if p.hard and p.partner is not None else "单轨练习"
             text(124,125,"音轨设置  ›",14,"#8dd9ff")
             self.hit(111,109,108,31,p.choose_track)
+        if p.song and not p.autoplay and p.hand_mode!="both":
+            mode=p.HAND_MODES[p.hand_mode]
         text(28,125,mode,16,MUTED)
         text(1064,89,"↻",28,TEXT,"center",face="Segoe UI Symbol")
         self.hit(1043,66,42,44,lambda:p.select(p.index))
@@ -466,6 +470,7 @@ class Stage:
             items=[("关闭实体灯" if p.want_lights else "开启实体灯",p.toggle,p.want_lights),
                    ("重新连接 T88",p.reconnect,False),
                    ("左右手灯光颜色",lambda:hands.settings(p),False),
+                   ("练习模式："+p.HAND_MODES[p.hand_mode],p.cycle_hand_mode,p.hand_mode!="both"),
                    ("练习设置（速度/循环）",lambda:practice.settings(p),False),
                    ("练习报告与弱项",p.open_stats,False),
                    ("MIDI 自动移调（白键适配）",p.toggle_auto_transpose,getattr(p,"auto_transpose",False)),
@@ -499,7 +504,9 @@ class Stage:
         pending=value<p.pos and p.pos<len(p.song)
         wanted=set()
         for pos in range(p.pos,min(p.pos+5,len(p.song))):
-            group=p.song[pos]
+            group=p.practice_keys(pos)
+            if not group:
+                continue
             y=STRIKE-(pos-value)*PITCH
             ceiling=143 if any(self.keys[k][0]<345 or self.keys[k][0]>826 for k in group) else 54
             if y<ceiling+30:
@@ -513,7 +520,7 @@ class Stage:
                 wanted.add(key)
                 x=self.keys[k][0]
                 tag=f"n{pos}{k}"
-                repeated=pos+1<len(p.song) and k in p.song[pos+1]
+                repeated=k in p.practice_keys(pos+1)
                 size=REPEAT_HEIGHT if repeated else (62,74,82)[(pos+ord(k))%3]
                 size=next(h for h in (82,74,62,52,44,36,30) if h<=size and h<=y-ceiling)
                 tint=PURPLE if pos==p.pos and k in p.fresh else self.tint(k)
@@ -531,7 +538,7 @@ class Stage:
         for key in self.notes.keys()-wanted:
             self.images.remove(f"n{key[0]}{key[1]}")
             del self.notes[key],self.positions[key]
-        now=p.song[p.pos] if p.pos<len(p.song) and p.pos-value<.08 else ""
+        now=p.practice_keys(p.pos) if p.pos-value<.08 else ""
         sparks=now,tuple(sorted(p.fresh))
         if self.spark_state!=sparks:
             self.spark_state=sparks
