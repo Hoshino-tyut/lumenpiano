@@ -3,7 +3,7 @@ import tkinter as tk
 from time import perf_counter
 from motion import Viewport, STEP_SECONDS
 from stage import Stage, W, H, BG, CARD, TEXT, MUTED, MINT
-from lights import Lights
+from lights import Lights, NEUTRAL_PALETTE
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
 import threading
@@ -105,6 +105,7 @@ class Piano:
         root.bind("<KeyPress>",self.key)
         root.bind("<KeyRelease>",self.key)
         root.bind("<FocusOut>",self.blur)
+        root.bind("<FocusIn>",self.resume_preview)
         root.bind("<ButtonRelease-1>",self.release)
         root.protocol("WM_DELETE_WINDOW",self.close)
         self.canvas.bind("<Configure>",self.on_resize)
@@ -184,6 +185,7 @@ class Piano:
         if self.loop_a is not None and self.loop_b is not None and self.loop_b>=len(self.song):
             self.loop_a=self.loop_b=None
         self.pos=self.loop_a if self.loop_on() else 0
+        self.preview_paused=False
         self.errors=0
         self.combo=0
         self.max_combo=0
@@ -242,6 +244,7 @@ class Piano:
             if self.stage:
                 self.stage.flow.reset(self.pos)
             self.silence()
+            self.preview_paused=False
             return True
         return False
 
@@ -262,6 +265,7 @@ class Piano:
             self.stage.flow.reset(pos)
             self.stage.reveal()
         self.silence()
+        self.preview_paused=False
         self.fresh.clear()
         self.draw()
 
@@ -517,7 +521,14 @@ class Piano:
         self.stop_count()
         self.silence()
 
+    def resume_preview(self,event):
+        self.preview_paused=False
+        self.sync_light()
+
     def silence(self):
+        self.preview_paused=True
+        if hasattr(self.lights,"clear_animations"):
+            self.lights.clear_animations()
         if getattr(self,"autoplay",False):
             self.stop_autoplay()
         self.mouse=self.wrong=""
@@ -679,7 +690,9 @@ class Piano:
         self.held.add(k)
         self.sound(k,True)
         self.wrong=""
-        if self.pos<len(self.song):
+        self.preview_paused=False
+        guided=self.pos<len(self.song)
+        if guided:
             step=self.song[self.pos]
             if k in step:
                 self.combo=getattr(self,"combo",0)+1
@@ -710,6 +723,8 @@ class Piano:
                 self.combo=0
                 self.wrong=k
         self.draw()
+        if guided and hasattr(self.lights,"animate"):
+            self.lights.animate(k,wrong=bool(self.wrong))
 
     def up(self,k):
         if k in self.held:
@@ -748,18 +763,23 @@ class Piano:
 
     def sync_light(self):
         if self.lights:
+            upcoming=""
             if getattr(self,"autoplay",False):
                 now=getattr(self,"auto_group","")
             else:
                 now=self.song[self.pos] if self.pos<len(self.song) else ""
+                if now and not getattr(self,"preview_paused",False):
+                    nxt=self.loop_a if Piano.loop_on(self) and self.pos==self.loop_b else self.pos+1
+                    if nxt<len(self.song):
+                        upcoming=self.song[nxt]
             keys=now if self.song else "".join(sorted(getattr(self,"held",())))
             if keys:
                 left,right=hands_ui.split(keys)
                 if getattr(self,"show_colors",True):
                     palette=tuple(map(hands_ui.rgb,getattr(self,"palette",hands_ui.DEFAULT)))
                 else:
-                    palette=((111,143,196),(111,143,196))
-                self.lights.target=(now,"",self.wrong,(0,0,0),
+                    palette=NEUTRAL_PALETTE
+                self.lights.target=(now,upcoming,self.wrong,(0,0,0),
                                     tuple(sorted(getattr(self,"fresh",()))),left,right,palette)
             else:
                 self.lights.target=("", "", self.wrong)

@@ -1,6 +1,7 @@
 """T88 live preview. No profile or flash commit commands."""
 import threading
 import time
+from collections import deque
 from transport import sentry_active
 from transport import Device, frame, HB_A
 
@@ -14,10 +15,15 @@ LED = {**dict(zip("QWERTYUIOP",range(38,48))),
 START = frame(4,32,{9:9})
 
 _PALETTE = ((12,82,225),(235,86,6))
+NEUTRAL_PALETTE = ((111,143,196),) * 2
+_ICE_PULSE = ((22,29,39), (44,57,78), (67,86,118), (44,57,78))
 
 def _colors(now="", upcoming="", wrong="", held=(), left="", right="", palette=_PALETTE,
             *, highlight=(0,175,145)):
-    colors = {LED[k]:(60,24,0) for k in upcoming}
+    dim = _ICE_PULSE[0] if palette == NEUTRAL_PALETTE else (60,24,0)
+    if palette == NEUTRAL_PALETTE:
+        highlight = palette[0]
+    colors = {LED[k]:dim for k in upcoming}
     colors.update({LED[k]:highlight for k in now})
     colors.update({LED[k]:palette[0] for k in left})
     colors.update({LED[k]:palette[1] for k in right})
@@ -38,6 +44,8 @@ def preview_frames(now, upcoming, *, default=(0,0,0), **state):
     colors = _colors(now=now, highlight=(0,235,195), **state)
     targets = {LED[k] for k in upcoming} - colors.keys()
     pulse = ((48,20,0), (88,38,0), (128,56,0), (88,38,0))
+    if state.get("palette") == NEUTRAL_PALETTE:
+        pulse = _ICE_PULSE
     return [_pack(colors | dict.fromkeys(targets, rgb), default) for rgb in pulse]
 
 def wrong_flash_frames(key, *, default=(0,0,0), **state):
@@ -73,6 +81,10 @@ class Lights(threading.Thread):
     def __init__(self):
         super().__init__()
         self._target = ()
+        self._lock = threading.Lock()
+        self._effects = deque()
+        self._step = 0
+        self._preview = 0
         self.wake = threading.Event()
         self.stop_event = threading.Event()
         self.status = "连接中…"
@@ -83,13 +95,32 @@ class Lights(threading.Thread):
 
     @target.setter
     def target(self, value):
-        if value != self._target:
-            self._target = value
+        with self._lock:
+            if value != self._target:
+                self._target = value
+                self._preview = 0
+                self.wake.set()
+
+    def animate(self, key, *, wrong=False):
+        # Keep at most one triad of feedback, even while the sentry owns USB.
+        with self._lock:
+            if self.stop_event.is_set():
+                return
+            if len(self._effects) >= 3:
+                self._effects.popleft()
+                self._step = 0
+            self._effects.append((wrong_flash_frames if wrong else ripple_frames, key))
+            self.wake.set()
+
+    def clear_animations(self):
+        with self._lock:
+            self._effects.clear()
+            self._step = self._preview = 0
             self.wake.set()
 
     def stop(self):
         self.stop_event.set()
-        self.wake.set()
+        self.clear_animations()
 
     @staticmethod
     def refresh(dev, packets, *, stable=False, latest=None):
@@ -117,11 +148,45 @@ class Lights(threading.Thread):
         finished = command(HB_A)
         return ready and finished
 
+    def _frame(self):
+        # Rebuild against live guidance so a release or chord change is never
+        # undone by an old animation's restore frame.
+        with self._lock:
+            self.wake.clear()
+            target = self._target
+            effect = self._effects[0] if self._effects else None
+            step, preview = self._step, self._preview
+        self._sent_effect = effect
+        if not effect and (len(target) < 2 or not target[1]):
+            self._cycle = 1
+            return reports(*target) if any(target) else reports(default=(14,14,14))
+        state = dict(zip(("now","upcoming","wrong","default","held","left","right","palette"), target))
+        if effect:
+            build, key = effect
+            frames = build(key, **state)
+            self._cycle = len(frames)
+            return frames[step]
+        frames = preview_frames(**state)
+        # Hold each preview shade for three successful USB refreshes.
+        self._cycle = len(frames) * 3
+        return frames[preview // 3]
+
     def latest_note(self, packets):
-        current = self.target
-        if any(current):
-            return reports(*current)
-        return packets
+        return self._frame() if self.wake.is_set() else packets
+
+    def _advance(self):
+        with self._lock:
+            if self._sent_effect is not None:
+                # A release can change the base mid-write. Advance the effect
+                # we sent, but never a replacement queued after cancellation.
+                if not self._effects or self._effects[0] is not self._sent_effect:
+                    return
+                self._step += 1
+                if self._step == self._cycle:
+                    self._effects.popleft()
+                    self._step = 0
+            elif not self.wake.is_set():
+                self._preview = (self._preview + 1) % self._cycle
 
     def run(self):
         try:
@@ -133,11 +198,9 @@ class Lights(threading.Thread):
                         self.status = "哨灯占用"
                         self.stop_event.wait(.35)
                         continue
-                    self.wake.clear()
-                    target = self.target
-                    packets = reports(*target) if any(target) else reports(default=(14,14,14))
-                    if self.refresh(dev, packets, stable=time.monotonic() < stable_until,
-                                    latest=self.latest_note if any(target) else None):
+                    if self.refresh(dev, self._frame(), stable=time.monotonic() < stable_until,
+                                    latest=self.latest_note):
+                        self._advance()
                         misses = 0
                         self.status = "灯光同步中"
                         self.wake.wait(.032)
