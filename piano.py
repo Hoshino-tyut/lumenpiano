@@ -33,6 +33,10 @@ SONGS = {
 class Piano:
     PROGRAMS=[(0,"钢琴"),(4,"电钢琴"),(10,"八音盒"),(19,"管风琴"),(48,"弦乐"),(24,"吉他")]
     BPM_STEPS=[60,72,80,96,108,120]
+    HAND_MODES={"both":"双手","left":"只练左手","right":"只练右手"}
+    hand_mode="both"
+    accompaniment_job=None
+    accompaniment_keys=""
     SPEEDS=(0.5,0.75,1.0,1.25)
 
     def __init__(self,root):
@@ -159,6 +163,7 @@ class Piano:
         if self.hard:
             self.silence()
             self.octave=max(-2,min(2,self.octave+delta))
+            self.schedule_accompaniment()
             self.draw()
 
     def select(self,i,keep_loop=False):
@@ -213,6 +218,7 @@ class Piano:
             self.stage.flow.reset(self.pos)
             self.stage.reveal()
         self.draw()
+        self.schedule_accompaniment()
         if self.metronome and self.song:
             self.count_in()
 
@@ -326,7 +332,7 @@ class Piano:
             if self.stage:
                 self.stage.flow.reset(self.pos)
             self._reset_session_stats()
-            self.silence()
+            self.silence(keep_accompaniment=True)
             self.preview_paused=False
             return True
         return False
@@ -351,6 +357,7 @@ class Piano:
         self.silence()
         self.preview_paused=False
         self.fresh.clear()
+        self.schedule_accompaniment()
         self.draw()
 
     def accuracy(self):
@@ -455,6 +462,7 @@ class Piano:
         if not getattr(self,"autoplay",False) and not getattr(self,"auto_numbers",[]):
             return
         self.autoplay=False
+        self.schedule_accompaniment()
         self.auto_send(getattr(self,"auto_numbers",[]),False)
         self.auto_numbers=[]
         self.auto_group=""
@@ -607,14 +615,17 @@ class Piano:
 
     def resume_preview(self,event):
         self.preview_paused=False
+        self.schedule_accompaniment()
         self.sync_light()
 
-    def silence(self):
+    def silence(self,keep_accompaniment=False):
         self.preview_paused=True
         if hasattr(self.lights,"clear_animations"):
             self.lights.clear_animations()
         if getattr(self,"autoplay",False):
             self.stop_autoplay()
+        if not keep_accompaniment:
+            self.stop_accompaniment()
         self.mouse=self.wrong=""
         self.latched.clear()
         for k in self.held.copy():
@@ -622,6 +633,10 @@ class Piano:
         if self.shift_down:
             self.shift_down=False
             self.apply_sustain()
+        # Flush notes held by CC64 on a reset, preserving the pedal setting.
+        if not keep_accompaniment and self.hand_mode!="both" and self.sustain_sent and self.audio:
+            self.midi.midiOutShortMsg(self.handle,0xB0 | (64<<8))
+            self.apply_sustain(force=True)
         self.sync_light()
 
     def program_name(self):
@@ -766,44 +781,99 @@ class Piano:
             self.midi.midiOutShortMsg(self.handle,(0x90 if on else 0x80) |
                 (n<<8) | (92<<16))
 
+    def cycle_hand_mode(self):
+        modes=list(self.HAND_MODES)
+        self.hand_mode=modes[(modes.index(self.hand_mode)+1)%len(modes)]
+        self.select(self.index,keep_loop=True)
+
+    def practice_keys(self,pos):
+        if pos>=len(self.song):
+            return ""
+        if self.hand_mode=="both" or self.autoplay:
+            return self.song[pos]
+        left,right=self.hands(pos)
+        return left if self.hand_mode=="left" else right
+
+    def stop_accompaniment(self):
+        if self.accompaniment_job is not None:
+            self.root.after_cancel(self.accompaniment_job)
+            self.accompaniment_job=None
+        for k in self.accompaniment_keys:
+            self.sound(k,False)
+        self.accompaniment_keys=""
+
+    def schedule_accompaniment(self):
+        if self.hand_mode=="both" or self.autoplay or self.accompaniment_job is not None:
+            return
+        if self.stage and self.stage.menu:
+            return
+        if self.accompaniment_keys or (self.pos<len(self.song) and not self.practice_keys(self.pos)):
+            self.accompaniment_job=self.root.after(self.autoplay_interval(),self.accompaniment_tick)
+
+    def accompaniment_tick(self):
+        self.accompaniment_job=None
+        if self.pos<len(self.song) and not self.practice_keys(self.pos):
+            self.advance_step()
+            self.draw()
+        else:
+            self.stop_accompaniment()
+
+    def advance_step(self):
+        if self.hand_mode!="both":
+            self.stop_accompaniment()
+            # Resolve MIDI pitches before moving away from this step.
+            left,right=self.hands(self.pos)
+            self.accompaniment_keys=right if self.hand_mode=="left" else left
+            for k in self.accompaniment_keys:
+                self.sound(k,True)
+        self.pos+=1
+        for note in getattr(self,"latched",set()).copy():
+            self.up(note)
+        if hasattr(self,"latched"):
+            self.latched.clear()
+        self.wrap_loop()
+        self.schedule_accompaniment()
+        if self.pos>=len(self.song):
+            start=getattr(self,"start_time",None)
+            if start is not None:
+                self.elapsed=perf_counter()-start
+            if self.hand_mode=="both" or self._hits or self.errors:
+                self._commit_session_stats()
+            if getattr(self,"stage",None):
+                self.stage.reveal()
+
     def down(self,k):
         if getattr(self,"autoplay",False):
             return
         if k in self.held:
             return
+        guided=self.pos<len(self.song)
+        step=self.practice_keys(self.pos)
+        if guided and self.hand_mode!="both":
+            if not step:
+                self.schedule_accompaniment()
+                return
+            if k in (hands_ui.RIGHT_KEYS if self.hand_mode=="left" else hands_ui.LEFT_KEYS):
+                return
+        if k in self.accompaniment_keys:
+            self.stop_accompaniment()
         self.held.add(k)
         self.sound(k,True)
         self.wrong=""
         self.preview_paused=False
-        guided=self.pos<len(self.song)
         if guided:
-            step=self.song[self.pos]
             if k in step:
                 self._record_hit(k)
                 self.combo=getattr(self,"combo",0)+1
                 if self.combo>getattr(self,"max_combo",0):
                     self.max_combo=self.combo
                 if len(step)==1:
-                    self.pos+=1
-                    self.wrap_loop()
+                    self.advance_step()
                 else:
                     self.fresh.add(k)
                     if self.fresh.issuperset(step):
                         self.fresh.clear()
-                        self.pos+=1
-                        for note in getattr(self,"latched",set()).copy():
-                            self.up(note)
-                        if hasattr(self,"latched"):
-                            self.latched.clear()
-                        self.wrap_loop()
-                if self.song and self.pos>=len(self.song) and not getattr(self,"autoplay",False):
-                    start=getattr(self,"start_time",None)
-                    if start is not None:
-                        self.elapsed=perf_counter()-start
-                    self._commit_session_stats()
-                    stage=getattr(self,"stage",None)
-                    if stage:
-                        stage.reveal()
+                        self.advance_step()
             else:
                 self._record_miss(k)
                 self.errors+=1
@@ -833,7 +903,7 @@ class Piano:
             return
         if k in self.held:
             return
-        step=self.song[self.pos] if self.pos<len(self.song) else ""
+        step=self.practice_keys(self.pos)
         if len(step)>1 and k in step and len(self.fresh)+1<len(step):
             self.latched.add(k)
         else:
@@ -853,8 +923,10 @@ class Piano:
             upcoming=""
             if getattr(self,"autoplay",False):
                 now=getattr(self,"auto_group","")
-            else:
+            elif getattr(self,"hand_mode","both")=="both":
                 now=self.song[self.pos] if self.pos<len(self.song) else ""
+            else:
+                now=self.practice_keys(self.pos)
             keys=now if self.song else "".join(sorted(getattr(self,"held",())))
             if keys:
                 left,right=hands_ui.split(keys)
