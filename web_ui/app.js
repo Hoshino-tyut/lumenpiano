@@ -3,6 +3,8 @@ const $ = s => document.querySelector(s);
 const all = s => document.querySelectorAll(s);
 const paths = {
   library:'M4 4v16M9 4v16M14 5l5 15',
+  play:'M6 4l14 8-14 8z',
+  stop:'M6 6h12v12H6z',
   speed:'M3 18a10 10 0 1 1 18 0M12 14l5-6M11 15h2',
   piano:'M3 5h18v14H3zM8 5v14m8-14v14M7 5h2v8H7zm8 0h2v8h-2z',
   stats:'M5 20v-7m7 7V4m7 16V9',
@@ -33,6 +35,7 @@ for(const b of all('[data-icon]')) {
 }
 const panel=$('dialog'), keycaps={}, centers={}, sources=new Map();
 let state, api, queue=Promise.resolve(), messageTimer, beatTimer, beatIndex=0;
+let autoPlaying=false, autoTimer=null, autoHeld=[];
 let travel=0, lastTime=0;
 function notify(message) {
   const box=$('#notice');
@@ -92,8 +95,59 @@ function render(data) {
     if(s.metronome) beatTimer=setInterval(()=>api.beat(beatIndex++%4===0),60000/s.bpm/s.speed);
   }
 }
+function stopAutoplay() {
+  if(!autoPlaying && !autoTimer && !autoHeld.length) return;
+  autoPlaying=false;
+  clearTimeout(autoTimer);
+  autoTimer=null;
+  for(const k of autoHeld) {
+    keycaps[k]?.classList.remove('down');
+    call('key_up',k);
+  }
+  autoHeld=[];
+  const btn=$('#autoplay');
+  if(btn) {
+    btn.classList.remove('on');
+    btn.innerHTML=icon('play')+'演示';
+  }
+}
+function autoStep() {
+  if(!autoPlaying || !state) return;
+  for(const k of autoHeld) {
+    keycaps[k]?.classList.remove('down');
+    call('key_up',k);
+  }
+  autoHeld=[];
+  if(!state.upcoming.length || state.finished) {
+    stopAutoplay();
+    return;
+  }
+  const group=state.upcoming[0];
+  const ms=Math.max(120,60000/state.bpm/state.speed);
+  for(const k of group) {
+    if(!keycaps[k]) continue;
+    keycaps[k].classList.add('down');
+    burst(centers[k]);
+    autoHeld.push(k);
+    call('key_down',k);
+  }
+  autoTimer=setTimeout(autoStep,ms);
+}
+async function toggleAutoplay() {
+  if(autoPlaying) { stopAutoplay(); return; }
+  if(!state) return;
+  if(state.finished || !state.upcoming.length) await call('reset_song');
+  autoPlaying=true;
+  const btn=$('#autoplay');
+  if(btn) {
+    btn.classList.add('on');
+    btn.innerHTML=icon('stop')+'停止';
+  }
+  autoStep();
+}
 function press(source,k) {
   if(!keycaps[k] || sources.has(source) || panel.open) return;
+  if(autoPlaying) stopAutoplay();
   const first=![...sources.values()].includes(k);
   sources.set(source,k);
   if(first) {
@@ -131,13 +185,14 @@ function makeKeys() {
 }
 window.onkeydown=e=>{
   if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.open) return;
-  if(e.code==='F11'){e.preventDefault();$('#full').click()}
+  if(e.code==='F11'){e.preventDefault();api.fullscreen()}
   if(/^Key[A-Z]$/.test(e.code)) press(e.code,e.code.slice(-1));
 };
 window.onkeyup=e=>release(e.code);
-window.onblur=releaseAll;
-document.onvisibilitychange=()=>{if(document.hidden) releaseAll()};
-for(const b of all('[data-call]')) b.onclick=()=>call(b.dataset.call);
+window.onblur=()=>{stopAutoplay();releaseAll()};
+document.onvisibilitychange=()=>{if(document.hidden){stopAutoplay();releaseAll()}};
+$('#autoplay').onclick=toggleAutoplay;
+for(const b of all('[data-call]')) b.onclick=()=>{if(b.dataset.call==='reset_song')stopAutoplay();call(b.dataset.call)};
 $('#speed').onclick=()=>{
   const rates=[.5,.75,1,1.25,1.5,2];
   call('set_speed',rates[(rates.indexOf(state.speed)+1)%rates.length]);
