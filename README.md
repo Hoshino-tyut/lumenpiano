@@ -4,6 +4,16 @@
 
 > 🎬 **30 秒交互式产品演示动画**：下载仓库后直接用浏览器打开 [promo/lumenpiano_promo_v2.html](promo/lumenpiano_promo_v2.html)（含 6 种乐器连切、双层水晶钢琴 + 实体 RGB 键盘同步亮灯与蓝眼泪流体特效）。
 
+## 离线互动教程 · 跟着《晨光》练左手
+
+[下载互动教程](docs/interactive-demo.html)（在 GitHub 文件页点 **Download raw file**），保存后双击用浏览器打开。已下载源码的朋友可以直接打开 `docs/interactive-demo.html`。
+
+跟着高亮框点五下，选出《晨光》，把「双手」切到「左手」，再试试启动和停止自动演示。窄屏会自动放大当前按钮，按 `F` 可以切换全景，按 `R` 可以重玩。
+
+这份教程用「点这里（ClickHere）」和拾光琴的真实界面截图制作，单个文件即可离线试玩。教程无声，不会改动练习记录。
+
+[![试玩第 3 步：点「双手」切换到左手练习，开头的 D 和 J 只需自己按 D](docs/demo-preview.png)](docs/interactive-demo.html)
+
 ## 三步启动源码版
 
 1. 下载并解压[项目源码](https://github.com/Hoshino-tyut/lumenpiano)。准备 Python 3.13（含 Tk，安装时勾选加入 PATH）和 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
