@@ -15,6 +15,7 @@ import hand_colors
 import lights
 import midi_import
 import musicxml_import
+import runtime_paths
 import stats
 import synth
 from text_score import parse_text_score
@@ -22,7 +23,7 @@ import transpose
 from piano import ADVANCED, SONGS, NOTES, Piano
 from stats_dialog import ACHIEVEMENTS
 
-ROOT = Path(__file__).resolve().parent
+ROOT = runtime_paths.app_root()
 KEYS = catalog.KEYS
 PITCH = dict(zip(KEYS, NOTES))
 PROGRAMS = Piano.PROGRAMS
@@ -50,7 +51,8 @@ def _locked(method):
 
 
 class WebBridge:
-    def __init__(self, *, audio=None, practice=None, picker=None, fullscreen=None, sf_picker=None):
+    def __init__(self, *, audio=None, practice=None, picker=None, fullscreen=None, sf_picker=None,
+                 soundfont_path=None):
         self._fullscreen = fullscreen
         self._lock = RLock()
         self._closed = False
@@ -65,7 +67,13 @@ class WebBridge:
         self._trainer = self._rhythm = False
         self._judgement_id = self._round_id = 0
         self._stats = practice or stats.PracticeStats()
-        self._audio = audio or synth.create_audio_engine()
+        if audio is None:
+            if soundfont_path is None:
+                soundfont_path = runtime_paths.find_default_soundfont()
+            audio = synth.create_audio_engine(soundfont_path=soundfont_path)
+            if soundfont_path and audio.backend_name.lower() == "tinysoundfont":
+                self._soundfont = Path(soundfont_path).name
+        self._audio = audio
         self._lights = None
         self._ambient = self._sustain = self._auto = self._metro = False
         self._fingers = True
@@ -660,7 +668,7 @@ class WebBridge:
                 self._audio.close()
 
 
-def main():
+def main(soundfont_path=None):
     import webview
 
     def pick():
@@ -674,10 +682,11 @@ def main():
                                           file_types=("SoundFont (*.sf2)",))
         return paths[0] if paths else None
 
-    bridge = WebBridge(picker=pick, sf_picker=pick_sf2, fullscreen=lambda: window.toggle_fullscreen())
+    bridge = WebBridge(picker=pick, sf_picker=pick_sf2, soundfont_path=soundfont_path,
+                       fullscreen=lambda: window.toggle_fullscreen())
     try:
         window = webview.create_window(
-            "LumenPiano 拾光琴", (ROOT / "web_ui/index.html").as_uri(),
+            "LumenPiano 拾光琴", (runtime_paths.web_ui_dir() / "index.html").as_uri(),
             js_api=bridge, width=1280, height=800, min_size=(800, 560),
             background_color="#020814")
         window.events.closed += bridge.close
