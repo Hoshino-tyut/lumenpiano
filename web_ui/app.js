@@ -171,9 +171,11 @@ function render(data) {
   if(s.speed!==old?.speed) $('#speed').innerHTML=icon('speed')+s.speed+'×';
   if(s.program!==old?.program) $('#program').innerHTML=icon('piano')+s.program;
   const lampStatus=s.light_status||'';
+  const backendLabel=s.light_backend_label||'T88 有线';
   $('#lamp').dataset.state=/失败|占用/.test(lampStatus)?'error':!s.lights?'off':
     lampStatus==='灯光同步中'?'syncing':'pending';
-  $('#lamp').title='实体灯 · '+lampStatus;
+  $('#lamp').title=backendLabel+' · '+lampStatus;
+  $('#light-backend').textContent=backendLabel;
   $('#connection').textContent=lampStatus;
   $('#autoplay').disabled=!s.total;
   for(const b of all('[role=switch]')) b.setAttribute('aria-checked',s[b.dataset.call.slice(7)]);
