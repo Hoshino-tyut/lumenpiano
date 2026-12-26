@@ -1,0 +1,203 @@
+'use strict';
+const $ = s => document.querySelector(s);
+const all = s => document.querySelectorAll(s);
+const paths = {
+  library:'M4 4v16M9 4v16M14 5l5 15',
+  speed:'M3 18a10 10 0 1 1 18 0M12 14l5-6M11 15h2',
+  piano:'M3 5h18v14H3zM8 5v14m8-14v14M7 5h2v8H7zm8 0h2v8h-2z',
+  stats:'M5 20v-7m7 7V4m7 16V9',
+  settings:'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h5m4 0h9M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M14 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
+  full:'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  reset:'M4 10a8 8 0 1 1 1 7M4 4v6h6',
+  close:'M6 6l12 12M6 18L18 6',
+  import:'M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5',
+  dawn:'M2 17h20M6 17a6 6 0 0 1 12 0M12 4v3M3 8l2 2M21 8l-2 2',
+  star:'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z',
+  tempo:'M3 9h8a3 3 0 1 0-3-3M3 13h15a3 3 0 1 0-3-3M7 17h5a2 2 0 1 1-2 2',
+  week:'M4 6h16v15H4zM8 3v6m8-6v6M4 11h16m-11 3h5l-3 5',
+  clean:'M12 2l8 4v6q0 6-8 10-8-4-8-10V6zM8 12l3 3 5-6'
+};
+function icon(name) {
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
+}
+function add(parent,tag,label='',cls='') {
+  const el=document.createElement(tag);
+  el.className=cls;
+  el.textContent=label;
+  parent.append(el);
+  return el;
+}
+for(const b of all('[data-icon]')) {
+  b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon));
+  if(b.title) b.setAttribute('aria-label',b.title);
+}
+const panel=$('dialog'), keycaps={}, centers={}, sources=new Map();
+let state, api, queue=Promise.resolve(), messageTimer, beatTimer, beatIndex=0;
+let travel=0, lastTime=0;
+function notify(message) {
+  const box=$('#notice');
+  (panel.open?panel:document.body).append(box);
+  box.textContent=message;
+  box.hidden=false;
+  clearTimeout(messageTimer);
+  messageTimer=setTimeout(()=>box.hidden=true,3500);
+}
+// Keep physical down/up order across pywebview's per-call worker threads.
+function call(method,...args) {
+  queue=queue.then(async()=>{
+    const result=await api[method](...args);
+    if(result?.error) notify(result.error);
+    else if(result && !result.closed) render(result);
+    return result;
+  }).catch(err=>notify(err.message));
+  return queue;
+}
+function render(data) {
+  const old=state;
+  state={...old,...data};
+  const s=state;
+  if(!old) makeKeys();
+  if(!old || s.song_id!==old.song_id || s.pos<old.pos) travel=0;
+  else if(s.pos>old.pos) travel=1;
+  $('h1').textContent=s.title;
+  $('h1').title=s.title;
+  $('.progress').hidden=!s.total;
+  $('progress').max=s.total||1;
+  $('progress').value=s.pos;
+  $('#count').textContent=s.pos+' / '+s.total;
+  $('.score').hidden=!s.total;
+  $('#accuracy').textContent=s.hits+s.misses?Math.round(100*s.hits/(s.hits+s.misses))+'%':'—';
+  $('#combo').textContent=s.combo;
+  $('#finish').hidden=!s.total||s.pos!==s.total;
+  $('#target').textContent=!s.total?'自由演奏':s.current?'当前按键':'已完成';
+  add($('#target'),'b',[...s.current].join(' + '));
+  $('#tempo').textContent=(s.shift?'移调 '+s.shift+'  ·  ':'')+Math.round(s.bpm*s.speed)+' BPM';
+  for(const [k,el] of Object.entries(keycaps)) {
+    el.classList.toggle('next',s.current.includes(k));
+    el.classList.toggle('wrong',k===s.wrong);
+    el.lastChild.hidden=!s.fingers[k];
+    el.lastChild.textContent=s.fingers[k]||'';
+    el.querySelector('small').textContent=s.notes[k]||s.pitches[k];
+  }
+  if(s.speed!==old?.speed) $('#speed').innerHTML=icon('speed')+s.speed+'×';
+  if(s.program!==old?.program) $('#program').innerHTML=icon('piano')+s.program;
+  $('#lamp').className=s.lights?(s.light_status==='灯光同步中'?'on':'pending'):'';
+  $('#lamp').title='T88 · '+s.light_status;
+  $('#connection').textContent=s.light_status;
+  for(const b of all('[role=switch]')) b.setAttribute('aria-checked',s[b.dataset.call.slice(7)]);
+  if(s.warning && !old?.warning) notify(s.warning);
+  if(!old || old.metronome!==s.metronome || old.bpm*s.speed!==s.bpm*s.speed) {
+    clearInterval(beatTimer);
+    beatIndex=0;
+    if(s.metronome) beatTimer=setInterval(()=>api.beat(beatIndex++%4===0),60000/s.bpm/s.speed);
+  }
+}
+function press(source,k) {
+  if(!keycaps[k] || sources.has(source) || panel.open) return;
+  const first=![...sources.values()].includes(k);
+  sources.set(source,k);
+  if(first) {
+    keycaps[k].classList.add('down');
+    burst(centers[k]);
+    call('key_down',k);
+  }
+}
+function release(source) {
+  const k=sources.get(source);
+  sources.delete(source);
+  if(k && ![...sources.values()].includes(k)) {
+    keycaps[k].classList.remove('down');
+    call('key_up',k);
+  }
+}
+function releaseAll() { for(const id of sources.keys()) release(id); }
+function makeKeys() {
+  for(const letters of ['QWERTYUIOP','ASDFGHJKL','ZXCVBNM']) {
+    const row=add($('#keys'),'div','','row');
+    for(const k of letters) {
+      const b=keycaps[k]=add(row,'button',k,'key');
+      add(b,'small');
+      add(b,'em');
+      b.onpointerdown=e=>{
+        if(e.button!==0) return;
+        b.setPointerCapture(e.pointerId);
+        press(e.pointerId,k);
+      };
+      b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>release(e.pointerId);
+      b.onclick=e=>{if(!e.detail){press('assist',k);setTimeout(()=>release('assist'),160)}};
+    }
+  }
+  resize();
+}
+window.onkeydown=e=>{
+  if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.open) return;
+  if(e.code==='F11'){e.preventDefault();$('#full').click()}
+  if(/^Key[A-Z]$/.test(e.code)) press(e.code,e.code.slice(-1));
+};
+window.onkeyup=e=>release(e.code);
+window.onblur=releaseAll;
+document.onvisibilitychange=()=>{if(document.hidden) releaseAll()};
+for(const b of all('[data-call]')) b.onclick=()=>call(b.dataset.call);
+$('#speed').onclick=()=>{
+  const rates=[.5,.75,1,1.25,1.5,2];
+  call('set_speed',rates[(rates.indexOf(state.speed)+1)%rates.length]);
+};
+$('#full').onclick=()=>api.fullscreen();
+$('#close').onclick=()=>panel.close();
+panel.onclick=e=>{if(e.clientX<panel.getBoundingClientRect().left && e.target===panel) panel.close()};
+$('#import').onclick=async e=>{
+  const b=e.currentTarget;
+  b.disabled=true;
+  const result=await call('import_score');
+  b.disabled=false;
+  if(result?.imported) panel.close();
+};
+function library() {
+  const el=$('#library');
+  el.replaceChildren();
+  for(const level of ['示范','导入','入门','进阶','经典','内置']) {
+    const songs=state.songs.filter(x=>x.level===level);
+    if(!songs.length) continue;
+    add(el,'h3',level);
+    for(const song of songs) {
+      const active=song.id===state.song_id;
+      const b=add(el,'button',song.title,'song'+(active?' active':''));
+      add(b,'span',active?'练习中':song.bpm+' BPM');
+      b.onclick=async()=>{if((await call('select_song',song.id))?.song_id) panel.close()};
+    }
+  }
+}
+async function statistics() {
+  const el=$('#stats');
+  el.replaceChildren();
+  const data=await api.get_stats();
+  add(el,'strong','连续打卡 '+data.streak+' 天');
+  add(el,'p','累计准确率 '+data.accuracy.toFixed(1)+'%');
+  add(el,'h3','我的成就');
+  const grid=add(el,'div','','badges');
+  data.achievements.forEach((a,i)=>{
+    const badge=add(grid,'div',a.name,a.unlocked?'earned':'');
+    badge.title=(a.unlocked?'已获得 · ':'未获得 · ')+a.hint;
+    badge.insertAdjacentHTML('afterbegin',icon(['dawn','piano','star','tempo','week','clean'][i]));
+  });
+  add(el,'h3','弱项键位 · 失误率');
+  if(!data.weak.length) add(el,'small','完成一首曲子后，这里会显示练习记录。');
+  for(const item of data.weak) {
+    const row=add(el,'div',item.key,'heat');
+    const bar=add(row,'progress');
+    bar.max=100;
+    bar.value=100-item.accuracy;
+    add(row,'span',Math.round(bar.value)+'%');
+  }
+}
+for(const b of all('[data-panel]')) b.onclick=()=>{
+  releaseAll();
+  const name=b.dataset.panel;
+  $('#heading').textContent={library:'曲库',settings:'设置',stats:'统计与成就'}[name];
+  for(const section of all('dialog section')) section.hidden=section.id!==name;
+  $('#import').hidden=name==='stats';
+  if(name==='library') library();
+  if(name==='stats') statistics();
+  panel.showModal();
+  panel.scrollTop=0;
+};
