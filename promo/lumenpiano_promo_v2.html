@@ -58,12 +58,12 @@ output{font:500 1cqw Arial;color:#5f6368;font-variant-numeric:tabular-nums;white
 .track div{transform-origin:left;height:.84cqw;border-radius:inherit;background:var(--tone)}
 #release{position:absolute;inset:0 0 20%;display:grid;place-content:center;justify-items:center;font-size:2.15cqw;gap:1.45cqw;color:#5f6368}
 #end strong{font-size:5cqw;letter-spacing:-.18cqw;color:#202124}
-#end a{pointer-events:auto;color:#0b57d0;background:#e1ecff;border-radius:4cqw;padding:1cqw 2cqw;text-decoration:none;margin-top:1.3cqw;font-weight:bold}
-#end a:hover{text-decoration:underline}
+#star{pointer-events:auto;position:relative;z-index:1;cursor:pointer;text-decoration:none;display:flex;align-items:center;gap:.72cqw;margin-bottom:3.4cqw;background:#0b57d0;color:white;font:900 3.65cqw/1.2 "Microsoft YaHei",Arial,sans-serif;padding:1.58cqw 2.45cqw;border-radius:8cqw;box-shadow:0 .55cqw 1.45cqw #174ea63b;transform-origin:left center;white-space:nowrap}
+#star:hover{background:#0842a0}
+#star span{color:#ffe082;font-size:1.22em;line-height:1}
+#star small{font-size:2.38cqw;font-weight:700}
 #return{position:absolute;bottom:0;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:1.15cqw}
 #peek{width:13cqw;aspect-ratio:1;object-fit:cover;border-radius:50%;border:.32cqw solid white;box-shadow:0 .3cqw 1.5cqw #20212429}
-#end #star{margin:0 0 3.3cqw;background:#0b57d0;color:white;font-size:2.06cqw;padding:1.35cqw 2cqw;box-shadow:0 .35cqw .9cqw #174ea62b;transform-origin:left center;white-space:nowrap}
-#star span{color:#ffe082}
 #end i{width:.9cqw;height:.9cqw;border-radius:50%;background:#4285f4;box-shadow:1.55cqw 0 #ea4335,3.1cqw 0 #fbbc05,4.65cqw 0 #34a853;transform:translateX(-2.325cqw)}
 </style>
 <main><section><canvas width="1600" height="900" aria-label="拾光琴双层演奏台，点击开始有声播放，按字母键可合奏"></canvas>
@@ -102,11 +102,10 @@ output{font:500 1cqw Arial;color:#5f6368;font-variant-numeric:tabular-nums;white
  <div id="release">
   <i></i><strong>拾光琴 · LumenPiano</strong>
   <span>39MB 便携版 · MIT 开源免费</span>
-  <a href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener" aria-label="GitHub 项目">github.com/Hoshino-tyut/lumenpiano</a>
  </div>
  <div id="return">
   <img id="peek" src="gemini_catgirl_avatar.jpg" alt="Gemini 猫娘">
-  <a id="star" href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener"><span>★</span> 欢迎来 GitHub 点颗 Star（顺便救救作者的额度）</a>
+  <a id="star" href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener"><span>★</span> 欢迎点颗 Star<small>（顺便救救作者的额度）</small></a>
  </div>
 </div>
 <nav><button id="start"></button><button id="again" title="重播"></button><button id="sound"></button><button id="full" title="全屏 F11"></button><output aria-live="off"></output></nav><input type="range" min="0" step=".01" value="0" aria-label="进度"></section></main>
@@ -220,9 +219,9 @@ const score=[
  {t:coldOpen+2.04,kind:'pop'},
  {t:twistAt+gag.praise,kind:'pop'},{t:twistAt+gag.proud,kind:'bell',hz:990},
  {t:twistAt+gag.click,kind:'switch',j:1},
- {t:twistAt+gag.click+.54,kind:'send',hz:740},{t:twistAt+gag.click+.71,kind:'send',hz:494},
+ {t:twistAt+gag.click+.1,kind:'alarm'},
  {t:twistAt+gag.shock,kind:'pop'},{t:twistAt+gag.escape,kind:'send',hz:1230},
- {t:twistAt+gag.zip,kind:'zip'},{t:cardAt,kind:'chord'},
+ {t:twistAt+gag.zip,kind:'zip'},{t:cardAt+.14,kind:'fanfare'},
  {t:askAt,kind:'pop'},{t:replyAt,kind:'bell',hz:880},{t:replyAt+.155,kind:'bell',hz:1318.51},
  ...[...strikes,...run].map(e=>({...e,t:e.t+coldOpen})),
  ...events.map(e=>({...e,t:transportTime(e.t)}))
@@ -231,48 +230,110 @@ for(const cue of commands){
  cue.clicks.forEach((dt,j)=>score.push({t:cue.start+dt,kind:'switch',j,send:false}));
  const t=cue.start+cue.send;
  score.push({t,kind:'switch',j:typing.length,send:true},
-  {t,kind:'whoosh'},{t:t+.055,kind:'send',hz:1046.5},{t:t+.12,kind:'send',hz:1568})
+  {t:t-.065,kind:'whoosh'},{t:t+.06,kind:'pop'})
 }
+// Audio-only pickups leave the note trails and chapter clock untouched.
+for(const start of [coldOpen+2.04,...commands.map(q=>q.start+q.send)]){
+ [74,81,78,85,86].forEach((m,j)=>score.push({
+  t:start+[.09,.22,.34,.57,.66][j],kind:'pluck',m
+ }))
+}
+function groove(start,beat,count,intensity){
+ for(let j=0;j<count;j++){
+  const t=transportTime(start+j*beat),v=intensity;
+  if(j%4===0)score.push({t:t-.48,kind:'swell',v});
+  const root=chords[j%8][0];
+  score.push({t,kind:'bass',m:root===66?42:root-12,d:beat,v},
+   {t,kind:'hat',v:v*.48},{t:t+beat*.5,kind:'hat',v});
+  if(j%2)score.push({t,kind:'clap',v});
+  if(start!==launch&&(j%2===0||start===hardware))score.push({t,kind:'kick',v});
+  if(j%4===2)score.push({t:t+beat*.75,kind:'kick',v:v*.65})
+ }
+}
+groove(0,phraseBeat,8,.52);
+groove(showAt,timbreBeat,24,.83);
+groove(pasteAt,timbreBeat,1,.52);
+groove(launch,phraseBeat,8,.94);
+groove(hardware,rgbBeat,16,1);
+groove(resolve,phraseBeat,8,.58);
+score.push({t:transportTime(cadence)-.48,kind:'swell',v:.8});
 score.sort((a,b)=>a.t-b.t);
-function chatSound({kind,hz},at){
- if(kind==='whoosh'||kind==='zip'){
-  const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),gain=ac.createGain();
-  src.buffer=impulse;
-  filter.type='bandpass';filter.frequency.setValueAtTime(480,at);
-  filter.frequency.exponentialRampToValueAtTime(4600,at+.14);
-  gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(.19,at+.045);
-  gain.gain.exponentialRampToValueAtTime(.0001,at+.18);
-  src.connect(filter).connect(gain);
-  if(kind==='zip'){
-   const pan=ac.createStereoPanner();
-   pan.pan.setValueAtTime(-.6,at);pan.pan.linearRampToValueAtTime(1,at+.18);
-   gain.connect(pan).connect(bus)
-  }else gain.connect(bus);
-  src.start(at,0,.18);return
+
+const pitch=m=>440*2**((m-69)/12);
+function stereo(out,x){
+ const p=ac.createStereoPanner();p.pan.value=x;p.connect(out);return p
+}
+function ping(out,t,hz,level,d,end=hz,slide=d,shape='sine',attack=.003){
+ const o=ac.createOscillator(),g=ac.createGain();
+ o.type=shape;o.frequency.setValueAtTime(hz,t);
+ if(end!==hz)o.frequency.exponentialRampToValueAtTime(end,t+slide);
+ g.gain.setValueAtTime(0,t);
+ g.gain.linearRampToValueAtTime(level,t+attack);
+ g.gain.exponentialRampToValueAtTime(.00001,t+d);
+ o.connect(g).connect(out);o.start(t);o.stop(t+d+.005);
+ return o
+}
+function air(out,t,d,from,to,level,peak,type='bandpass'){
+ const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),g=ac.createGain();
+ src.buffer=impulse;filter.type=type;
+ filter.frequency.setValueAtTime(from,t);filter.frequency.exponentialRampToValueAtTime(to,t+d);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+peak);
+ g.gain.exponentialRampToValueAtTime(.00001,t+d);
+ src.connect(filter).connect(g).connect(out);src.start(t,0,d)
+}
+function effect({kind,hz,m,d,v},t){
+ switch(kind){
+ case 'kick':
+  ping(dry,t,168,.36*v,.39,47,.066);
+  air(dry,t,.033,3200,650,.14*v,.001);break;
+ case 'bass':
+  ping(dry,t+.018,pitch(m),.19*v,d*1.48,pitch(m),d,'sine',.055);
+  ping(dry,t+.022,pitch(m)*2,.058*v,d*1.25,pitch(m)*2,d,'triangle',.04);break;
+ case 'hat':air(stereo(dry,.29),t,.126,9200,6300,.083*v,.006,'highpass');break;
+ case 'clap':
+  for(const dt of [0,.011,.024])air(dry,t+dt,dt===.024?.18:.045,1800,1050,.17*v,.002);
+  ping(dry,t,470,.076*v,.088,324,.026,'triangle');break;
+ case 'swell':air(bus,t,.56,290,6900,.105*v,.48);break;
+ case 'whoosh':air(bus,t,.19,520,5800,.32,.112);break;
+ case 'pop':ping(bus,t,375,.19,.21,970,.056);break;
+ case 'pluck':{
+  const f=pitch(m),out=stereo(bus,m===81?-.24:.21);
+  ping(out,t,f,.14,.34,f*.995,.18,'triangle');
+  ping(out,t,f*3.98,.055,.125);ping(out,t,f*.5,.075,.19);break
  }
- const pop=kind==='pop';
- function ring(f,level,decay){
-  const osc=ac.createOscillator(),gain=ac.createGain();
-  osc.frequency.setValueAtTime(f,at);
-  if(pop)osc.frequency.exponentialRampToValueAtTime(790,at+.055);
-  gain.gain.setValueAtTime(0,at);
-  gain.gain.linearRampToValueAtTime(level,at+.004);
-  gain.gain.exponentialRampToValueAtTime(.00001,at+decay);
-  osc.connect(gain).connect(bus);osc.start(at);osc.stop(at+decay+.01)
- }
- if(kind==='chord'){
-  // D6/9 through the effects bus, independent of the piano fade.
-  for(const f of [293.66,440,554.37,659.26,987.77]){
-   ring(f,.055,1.65);ring(f*2,.012,.52)
+ case 'alarm':
+  ping(bus,t,186,.46,1.22,39,.27);
+  ping(bus,t,372,.14,.83,78,.27,'triangle');
+  air(bus,t,.26,2100,180,.32,.006);
+  for(const [dt,f] of [[.21,932],[.407,622]]){
+   ping(bus,t+dt,f,.135,.245,f*.965,.13,'triangle',.027);
+   ping(bus,t+dt,f*2,.045,.2)
   }
-  return
+  break;
+ case 'zip':{
+  const out=stereo(bus,-.57);
+  out.pan.setValueAtTime(-.57,t);out.pan.linearRampToValueAtTime(1,t+.302);
+  air(out,t,.33,420,8500,.48,.23);
+  ping(out,t,248,.244,.35,2420,.248,'triangle',.201);break
  }
- if(kind==='send'){ring(hz,.083,.26);ring(hz*2,.021,.14);return}
- if(pop)return ring(425,.15,.16);
- ring(hz,.087,1.12);ring(hz*2.01,.028,.58);ring(hz*3.98,.012,.19)
+ case 'fanfare':
+  // Roll Dmaj9 up from the peek, landing on the Star entrance.
+  [38,50,57,66,73,76,81,86].forEach((m,j)=>
+   voice({kind:'key',k:{m,x:300+j*140},i:0,v:j===7?.9:.54,d:1.55},t+j*.024,finale));
+  [86,90,93,97,100,105].forEach((m,j)=>{
+   const out=stereo(finale,j%2?.48:-.48),a=t+.17+j*.088;
+   ping(out,a,pitch(m),.074,2.58);ping(out,a,pitch(m)*2.013,.024,.84)
+  });break;
+ case 'send':ping(bus,t,hz,.09,.28);ping(bus,t,hz*2,.022,.16);break;
+ case 'bell':ping(bus,t,hz,.095,1.2);ping(bus,t,hz*2.01,.032,.62);break
+ }
 }
 function switchSound({j,send},at){
- // Two short transients for the stem and its return, with a damped case resonance.
+ // Stem click, bottom-out against the case, then the lighter return.
+ const body=send?208:292+j%5*13;
+ ping(bus,at+.012,body*1.6,send?.22:.145,.095,body,.016,'triangle');
+ ping(bus,at+.013,body*2.28,.073,.052);
+ air(bus,at,.028,6300,3100,.32,.001);
  for(const delay of [0,.033]){
   const source=ac.createBufferSource(),gain=ac.createGain(),filter=ac.createBiquadFilter();
   source.buffer=noise;source.playbackRate.value=delay?1.35:.85+.05*(j%5);
@@ -285,18 +346,19 @@ function switchSound({j,send},at){
  g.gain.setValueAtTime(send?.1:.048,at);g.gain.exponentialRampToValueAtTime(.0001,at+.028);
  o.connect(g).connect(bus);o.start(at);o.stop(at+.03)
 }
-let ac,bus,music,impulse,master,noise,epoch,cursor=0,started=false,muted=false,running=true,origin=performance.now()/1000,held=0;
+let ac,bus,music,dry,finale,impulse,master,noise,epoch,cursor=0,started=false,muted=false,running=true,origin=performance.now()/1000,held=0;
 function init(){
  ac=new AudioContext({latencyHint:'interactive'});
  master=ac.createGain();const comp=ac.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=4;
- master.connect(comp).connect(ac.destination);
+ const trim=ac.createGain();trim.gain.value=.84;
+ master.connect(comp).connect(trim).connect(ac.destination);
  function randomBuffer(ch,d,fall){
   const b=ac.createBuffer(ch,Math.floor(ac.sampleRate*d),ac.sampleRate);
   for(let c=0;c<ch;c++){const a=b.getChannelData(c);for(let i=0;i<a.length;i++)a[i]=(Math.random()*2-1)*(1-i/a.length)**fall}
   return b;
  }
  noise=randomBuffer(1,.026,5);
- impulse=randomBuffer(2,1.65,3.6);
+ impulse=randomBuffer(2,2.85,3.1);
 }
 function resetBus(t){
  if(bus)bus.disconnect();
@@ -304,7 +366,13 @@ function resetBus(t){
  // Fade the full musical mix, including the room tail. Switches and bells bypass it.
  music=ac.createGain();
  const space=ac.createConvolver(),wet=ac.createGain(),mixOut=ac.createGain();
- space.buffer=impulse;wet.gain.value=.22;
+ space.buffer=impulse;wet.gain.value=.32;
+ dry=mixOut;
+ // Separate hall return keeps the closing chord independent of the stage fade.
+ finale=ac.createGain();finale.connect(bus);
+ const hall=ac.createConvolver(),tail=ac.createGain();
+ hall.buffer=impulse;tail.gain.value=.42;
+ finale.connect(hall).connect(tail).connect(bus);
  music.connect(mixOut);music.connect(space).connect(wet).connect(mixOut);mixOut.connect(bus);
  const gain=mixOut.gain;
  gain.setValueAtTime(1,ac.currentTime);
@@ -323,38 +391,63 @@ function resetBus(t){
   gain.linearRampToValueAtTime(0,epoch+twistAt)
  }
 }
-function voice(event,at){
+function voice(event,at,out=music){
  const {k,d,v,i,kind}=event;
- if(['whoosh','zip','chord','pop','bell','send'].includes(kind))return chatSound(event,at);
  if(kind==='switch')return switchSound(event,at);
- const f=440*2**((k.m-69)/12),p=ac.createStereoPanner();
- p.pan.value=(k.x-800)/2100;p.connect(music);
- function tone(r,vol,attack,decay,type='sine',bend=0){
-  const o=ac.createOscillator(),g=ac.createGain(),a=g.gain;
-  o.type=type;o.frequency.setValueAtTime(f*r,at);
-  if(bend)o.frequency.exponentialRampToValueAtTime(bend,at+.106);
-  a.setValueAtTime(0,at);a.linearRampToValueAtTime(.126*v*vol,at+attack);
-  a.exponentialRampToValueAtTime(.00006,at+attack+decay);o.connect(g).connect(p);o.start(at);o.stop(at+attack+decay+.01);return o;
- }
- if(kind==='kick'){tone(1.04,1.7,.004,.34,'sine',44);return}
- if(kind==='key'){
-  const click=ac.createBufferSource(),g=ac.createGain(),hp=ac.createBiquadFilter();
-  click.buffer=noise;hp.type='highpass';hp.frequency.value=1650;g.gain.value=.021*v;click.connect(hp).connect(g).connect(p);click.start(at);
- }
+ if(!k||kind==='kick')return effect(event,at);
+ const f=pitch(k.m),x=(k.x-800)/2100,p=stereo(out,x);
+ const left=stereo(out,x-.43),right=stereo(out,x+.43);
  const tail=.74+d*1.6;
+ function tone(r,vol,attack,decay,type='sine',dest=p){
+  return ping(dest,at,f*r,.126*v*vol,attack+decay,f*r,decay,type,attack)
+ }
  switch(i){
- case 0:[1,.49,.2,.13,.055].forEach((a,j)=>tone((j+1)*(1+j*j*.00033),a,.004,tail*1.65/(1+j*.7)));tone(.998,.28,.007,tail*1.36);break;
- case 1:{const carrier=tone(1,1,.009,tail*1.6),mod=ac.createOscillator(),depth=ac.createGain();
- mod.frequency.value=f*2.002;depth.gain.setValueAtTime(f*1.35,at);depth.gain.exponentialRampToValueAtTime(.1,at+.52);mod.connect(depth).connect(carrier.frequency);mod.start(at);mod.stop(at+.55);tone(2,.2,.012,tail);break}
- case 2:tone(2,.8,.002,2.3);tone(5.42,.29,.001,.59);tone(8.1,.11,.002,.29);tone(1,.25,.003,1);break;
- case 3:tone(1,1.18,.003,1.38,'triangle');tone(2,.58,.003,.71);tone(3,.44,.002,.45);tone(4,.22,.002,.28);break;
+ case 0:{
+  air(p,at,.039,2650,910,.048*v,.002);
+  [1,.54,.26,.145,.081,.039].forEach((a,j)=>
+   tone((j+1)*(1+j*j*.00033),a,.004,tail*1.72/(1+j*.63)));
+  tone(.9984,.34,.007,tail*1.48,'sine',left);
+  tone(1.0017,.32,.009,tail*1.51,'sine',right);
+  // Soundboard modes respond to the hammer, independent of string pitch.
+  for(const hz of [174,268,337])ping(p,at,hz,.023*v,.29);
+  break
+ }
+ case 1:{
+  const carrier=tone(1,1,.006,tail*1.64),mod=ac.createOscillator(),depth=ac.createGain();
+  mod.frequency.value=f*2.002;depth.gain.setValueAtTime(f*1.72,at);
+  depth.gain.exponentialRampToValueAtTime(.1,at+.68);
+  mod.connect(depth).connect(carrier.frequency);mod.start(at);mod.stop(at+.7);
+  for(const sign of [-1,1]){
+   const tine=tone(1+sign*.003,.46,.016,tail*1.42,'sine',sign<0?left:right);
+   const lfo=ac.createOscillator(),amt=ac.createGain();
+   lfo.frequency.value=1.38;amt.gain.value=sign*7;
+   lfo.connect(amt).connect(tine.detune);lfo.start(at);lfo.stop(at+tail*1.42+.02)
+  }
+  tone(4.01,.19,.001,.52);break
+ }
+ case 2:
+  tone(2,.83,.002,2.55);tone(5.42,.34,.001,.72,'sine',left);
+  tone(8.1,.15,.002,.39,'sine',right);tone(1,.35,.003,1.3);break;
+ case 3:
+  air(left,at,.074,4500,1200,.17*v,.002);
+  tone(1,1.23,.003,1.53,'triangle');tone(2,.66,.003,.83,'sine',right);
+  tone(3,.48,.002,.49);tone(4,.24,.002,.32);
+  for(const hz of [102,196,385])ping(p,at,hz,.052*v,.36);
+  break;
  default:{
- const organ=i===4,g=ac.createGain(),a=g.gain,filter=ac.createBiquadFilter();
- filter.frequency.value=organ?3500:Math.min(3200,f*4);filter.Q.value=.3;
- a.setValueAtTime(0,at);a.linearRampToValueAtTime(v*(organ?.065:.051),at+(organ?.018:.11));a.setTargetAtTime(0,at+d,organ?.045:.12);
- filter.connect(g).connect(p);
- for(const r of organ?[.5,1,2,3]:[.994,1,1.006]){
- const o=ac.createOscillator();o.type=organ?'sine':'sawtooth';o.frequency.value=r*f;o.connect(filter);o.start(at);o.stop(at+d+.83)}
+  const organ=i===4,attack=Math.min(d*.62,organ?.084:.135);
+  for(const [r,level,dest] of organ?
+   [[.5,.55,p],[1,1,p],[2,.54,left],[3,.29,right],[4,.21,p],[6,.105,left]]:
+   [[.991,.57,left],[.996,.43,right],[1,.49,p],[1.004,.43,left],[1.009,.57,right]]){
+   const o=ac.createOscillator(),g=ac.createGain(),filter=ac.createBiquadFilter();
+   o.type=organ?'sine':'sawtooth';o.frequency.value=r*f;
+   filter.Q.value=.38;filter.frequency.setValueAtTime(organ?840:620,at);
+   filter.frequency.exponentialRampToValueAtTime(organ?5300:Math.min(4100,f*5),at+d*.83);
+   g.gain.setValueAtTime(0,at);
+   g.gain.linearRampToValueAtTime(v*level*(organ?.081:.119),at+attack);
+   g.gain.setTargetAtTime(0,at+d,organ?.107:.15);
+   o.connect(filter).connect(g).connect(dest);o.start(at);o.stop(at+d+1.1)
+  }
  }}
 }
 function now(){return !running?held:started?ac.currentTime-epoch:performance.now()/1000-origin}
