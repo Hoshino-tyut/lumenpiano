@@ -11,7 +11,7 @@ from fingering import format_fingering
 
 from motion import W, H, Flow, PITCH, REPEAT_HEIGHT
 STRIKE=354
-BG="#020e2b"
+BG="#01050d"
 NAV="#181c22"
 CARD="#112858"
 LINE="#303640"
@@ -60,6 +60,7 @@ class Stage:
         self.warm_job=None
         self.warm_state=None
         self.positions={}
+        self.c.bind("<Destroy>",lambda event:self.dispose())
         self.c.bind("<Button-3>",self.dismiss)
         self.focus=None
         self.pointer=None
@@ -205,9 +206,20 @@ class Stage:
 
 
     def reset_motion(self,pos):
+        self.cancel_effects()
+        self.flow.reset(pos)
+
+    def cancel_effects(self):
         self.stop_motion()
         self.clear_response()
-        self.flow.reset(pos)
+        if self.warm_job is not None:
+            self.c.after_cancel(self.warm_job)
+            self.warm_job=None
+            self.warm_state=None
+        if self.beat_reset is not None:
+            self.c.after_cancel(self.beat_reset)
+            self.beat_reset=None
+            self.beat_rest()
 
     def clear_response(self):
         self.bursts.clear()
@@ -227,8 +239,8 @@ class Stage:
         # Share the waterfall timer. Skip late frames instead of queuing them.
         for key,start in list(self.bursts.items()):
             tag="burst"+key
-            frame=int((clock-start)/.016)
-            if frame>=16 or key not in self.keys:
+            frame=int((clock-start)/fx.BLOOM_STEP)
+            if frame>=fx.BLOOM_FRAMES or key not in self.keys:
                 self.images.remove(tag)
                 del self.bursts[key]
                 continue
@@ -240,7 +252,7 @@ class Stage:
                     self.c.itemconfigure(item,image=image)
                     self.images.visible[item]=image
             else:
-                self.images.draw(self.keys[key][0],STRIKE-40,fx.bloom,self.tint(key),frame,
+                self.images.draw(self.keys[key][0],STRIKE-fx.BLOOM_OFFSET,fx.bloom,self.tint(key),frame,
                                  tags=("response","burst",tag))
         if self.flash is not None:
             phase=int((clock-self.flash)/.065)
@@ -263,7 +275,7 @@ class Stage:
             self.c.after_cancel(self.warm_job)
         colors={self.tint("D"),self.tint("J")}
         sprites=[(fx.string_light,W,1-i/4) for i in range(4)]
-        sprites.extend((fx.bloom,color,i) for i in range(16) for color in colors)
+        sprites.extend((fx.bloom,color,i) for i in range(fx.BLOOM_FRAMES) for color in colors)
         sprites.extend((fx.spotlight,color,i) for i in range(1,9) for color in colors)
         self.warm_job=self.c.after(18,self.upload_effect,iter(sprites))
 
@@ -275,14 +287,9 @@ class Stage:
             self.warm_job=self.c.after(18,self.upload_effect,queue)
 
     def dispose(self):
-        if self.warm_job is not None:
-            self.c.after_cancel(self.warm_job)
-            self.warm_job=None
-        self.clear_response()
-        self.stop_motion()
-        if self.beat_reset is not None:
-            self.c.after_cancel(self.beat_reset)
-            self.beat_reset=None
+        if self.p is None:
+            return
+        self.cancel_effects()
         if self.idle_job is not None:
             self.c.after_cancel(self.idle_job)
             self.idle_job=None
@@ -317,8 +324,7 @@ class Stage:
             self.p.draw()
 
     def show(self,menu):
-        self.stop_motion()
-        self.clear_response()
+        self.cancel_effects()
         self.reveal()
         self.p.silence()
         self.focus=None
@@ -335,7 +341,7 @@ class Stage:
         clock=perf_counter()
         if self.last_song is not p.song:
             self.last_song=p.song
-            self.flow.reset(p.pos)
+            self.reset_motion(p.pos)
         self.flow.rate=p.speed
         self.flow.aim(p.pos,clock)
         layout=(c.factor,c.offset,p.fullscreen,p.hard,p.octave,p.palette,p.program,
@@ -357,7 +363,8 @@ class Stage:
             self.key_styles.clear()
             self.spark_state=self.progress_state=None
             self.keys=self.geometry(p.hard)
-            self.warm_effects()
+            if not self.menu:
+                self.warm_effects()
             lanes=tuple(x for x,_,_,_ in self.keys.values())
             self.images.draw(0,0,fx.backdrop,W,H,STRIKE,bool(p.song),lanes,anchor="nw")
             if not self.immersive:
@@ -732,9 +739,10 @@ class Stage:
                 active=pos==p.pos
                 if self.notes.get(key)!=style or active!=(pos==self.active_pos):
                     self.images.remove(tag)
-                    self.images.draw(x,y-size/2-(fx.TAIL-16)/2,fx.bar,size,tint,active,tags=tag)
+                    self.images.draw(x,y-size/2-(fx.TAIL-16)/2,fx.bar,size,tint,active,tags=(tag,"drops"))
                     if p.show_note_letters:
-                        letter=self.text(x,y-18,k,18,"#ffffff","center",True)
+                        letter=self.text(x,y-18,k,18,"#021426","center",True)
+                        c.addtag_withtag("drops",letter)
                         c.addtag_withtag(tag,letter)
                     self.notes[key]=style
                 else:
@@ -757,8 +765,8 @@ class Stage:
             for k in now:
                 c.tag_raise(f"n{p.pos}{k}")
         self.animate_response(perf_counter())
-        if self.bursts and self.flash is not None:
-            c.tag_raise("burst")
+        if self.bursts:
+            c.tag_raise("drops")
         if (pending or self.bursts or self.flash is not None) and self.animation is None:
             self.animation=c.after(10,self.advance)
 
