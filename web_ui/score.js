@@ -8,6 +8,7 @@ function cycleSheet() {
   call('set_score_mode',modes[(modes.indexOf(state.score_mode)+1)%modes.length]);
 }
 $('#sheet-cycle').onclick=cycleSheet;
+if($('#pill-sheet')) $('#pill-sheet').onclick=cycleSheet;
 
 let hideTimer;
 function revealTransport() {
@@ -54,6 +55,11 @@ function renderSheet(s) {
   if(sheetKey===key) return;
   sheetKey=key;
   for(const b of all('[data-sheet]')) b.setAttribute('aria-pressed',b.dataset.sheet===mode);
+  const pillSheet=$('#pill-sheet');
+  if(pillSheet) {
+    pillSheet.textContent=mode==='off'?'乐谱':sheetModes[mode];
+    pillSheet.classList.toggle('hot',mode!=='off');
+  }
   sheet.hidden=!groups?.length || s.score_pos===s.total;
   const prev=lastSheet;
   lastSheet=sheet.hidden?null:s;
