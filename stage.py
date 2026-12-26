@@ -474,6 +474,7 @@ class Stage:
         else:
             x,title=817,"设置"
             items=[("关闭实体灯" if p.want_lights else "开启实体灯",p.toggle,p.want_lights),
+                   ("恢复默认灯光",p.restore_default_lights,False),
                    ("重新连接 T88",p.reconnect,False),
                    ("左右手灯光颜色",lambda:hands.settings(p),False),
                    ("练习模式："+p.HAND_MODES[p.hand_mode],p.cycle_hand_mode,p.hand_mode!="both"),
@@ -605,7 +606,9 @@ class Stage:
                 items.append(self.text(x,y+16 if p.hard else y+23,note,13 if p.hard else 15,
                                        ink if color else "#c0d1ec","center"))
             if finger:
-                items.append(self.text(x+w*0.33,y-h*0.30,str(finger),11 if p.hard else 13,
-                                       ink,"center",True))
+                bx,by=x+w*0.33,y-h*0.30
+                self.box(bx-10,by-9,20,18,"#071b3d",6,outline=MINT,width=1,tags=tag)
+                items.append(self.text(bx,by,str(finger),11 if p.hard else 13,
+                                       MINT,"center",True))
             for item in items:
                 self.c.addtag_withtag(tag,item)

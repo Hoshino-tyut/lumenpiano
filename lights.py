@@ -211,7 +211,7 @@ class Lights(threading.Thread):
                             self.status = "回读重试中"
                         self.stop_event.wait(.008 if misses < 4 else .15)
                 if not sentry_active():
-                    self.refresh(dev, reports(default=(25,25,25)), stable=True)
+                    self.refresh(dev, reports(default=(80,80,80)), stable=True)
                 self.status = "已关闭"
         except Exception as exc:
             self.status = "连接失败 · 请重连"

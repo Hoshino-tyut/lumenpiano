@@ -387,6 +387,15 @@ class Piano:
         self._reset_rhythm_judge()
         self.draw()
 
+    def restore_default_lights(self):
+        self.want_lights=False
+        if self.lights:
+            self.lights.stop()
+            if hasattr(self.lights,"is_alive") and self.lights.is_alive():
+                self.lights.join(timeout=0.8)
+            self.lights=None
+        self.draw()
+
     def wrap_loop(self):
         if self.loop_on() and self.pos>self.loop_b:
             self.pos=self.loop_a
