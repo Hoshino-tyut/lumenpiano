@@ -35,17 +35,17 @@ function resize() {
 }
 window.onresize=resize;
 function spawn(x,y,cloud,trail=false) {
-  const speed=trail?16+rand()*40:65+rand()**1.6*390;
-  const life=trail?.28+rand()*.48:.55+rand()*1.45;
+  const speed=trail?22+rand()*46:95+rand()**1.5*380;
+  const life=trail?.35+rand()*.55:.7+rand()*1.55;
   particles.push({x,y,age:0,life,phase:rand()*tau,
-    vx:(rand()-.5)*(trail?22:145),vy:speed*(cloud?.74:1),
-    r:cloud?(trail?12:34)+rand()*(trail?16:48):.7+rand()**3*3.6,cloud,trail});
+    vx:(rand()-.5)*(trail?16:72),vy:speed*(cloud?.78:1),
+    r:cloud?(trail?10:28)+rand()*(trail?14:44):.7+rand()**2.8*3.2,cloud,trail});
 }
 function burst(x) {
   if(reduce.matches) return;
-  const count=60+Math.floor(rand()*61);
-  for(let i=0;i<count;i++) spawn(x,line,false);
-  for(let i=0;i<12;i++) spawn(x+(rand()-.5)*36,line,true);
+  const count=85+Math.floor(rand()*65);
+  for(let i=0;i<count;i++) spawn(x+(rand()-.5)*18,line,false);
+  for(let i=0;i<16;i++) spawn(x+(rand()-.5)*26,line,true);
   waves.push({x,age:0});
   if(waves.length>12) waves.shift();
 }
@@ -122,44 +122,58 @@ function surface(t,dt) {
 function falling(t,dt) {
   if(!state) return;
   const step=Math.max(48,(line-height*.115)/5.6);
-  travel=Math.max(0,travel-dt*state.bpm*state.speed/30*Math.max(1,travel));
+  // Smooth water-drag deceleration as the note settles onto the liquid surface.
+  if(travel>0) {
+    const rate=state.bpm*state.speed/30;
+    const ease=travel<0.35?Math.max(0.28,travel/0.35):Math.max(1,travel);
+    travel=Math.max(0,travel-dt*rate*ease);
+  }
   if(reduce.matches) travel=0;
   const size=Math.max(14,21*scale);
-  ctx.font='600 '+Math.round(size*.92)+'px "Segoe UI"';
+  ctx.font='600 '+Math.round(size*.9)+'px "Segoe UI"';
   ctx.textAlign='center';
   ctx.textBaseline='middle';
   state.upcoming.forEach((group,i)=>{
-    const y=line-size-(i+travel)*step;
-    if(y<60) return;
-    const alpha=Math.min(1,(y-60)/90);
+    const baseY=line-size*1.05-(i+travel)*step;
+    if(baseY<60) return;
+    const alpha=Math.min(1,(baseY-60)/90);
     for(const k of group) {
       // The bottom and middle rows share columns. Separate stacked chord notes.
       const stack=[...group].filter(other=>Math.abs(centers[other]-centers[k])<1);
       const x=centers[k]+(stack.indexOf(k)-(stack.length-1)/2)*size*2.05;
-      const s=size*(i?.86:1);
-      const light=i?.52:1;
+      const phase=x*.023+i*2.17;
+      // Gentle buoyancy bobbing when hovering/waiting in the water.
+      const bob=reduce.matches?0:sin(t*2.4+phase)*(i?2.2:3.6)*scale;
+      const sway=reduce.matches?0:sin(t*1.7+phase)*(i?3.2:1.6)*scale;
+      const nx=x+sway, y=baseY+bob;
+      const s=size*(i?.88:1.06);
+      const light=i?.58:1;
       const opacity=alpha*(y<height*.21 && (x<width*.27 || x>width*.81) ? .12 : 1);
-      if(!reduce.matches && rand()<dt*45) spawn(x+(rand()-.5)*s,y-7,rand()<.3,true);
-      glow(mist,x,y-s,3*s,5*s,opacity*light*.74);
-      glow(foam,x,y,2.1*s,2.4*s,opacity*light);
-      for(let n=0;n<14;n++) {
-        const f=n/14;
-        glow(foam,x+sin(t*3+n*.3)*s*f*.32,y-s*(.6+f*2.5),s*(1-f*.8),s,opacity*(1-f)*.19);
+      if(!reduce.matches && rand()<dt*(i?32:55)) spawn(nx+(rand()-.5)*s*.9,y-s*.3,rand()<.38,true);
+      // Organic translucent bioluminescent wisp (no hard opaque coin outline).
+      glow(mist,nx,y-s*.8,3.2*s,4.6*s,opacity*light*.68);
+      glow(foam,nx,y,2.2*s,2.5*s,opacity*light*.85);
+      glow(pearl,nx,y,1.05*s,1.15*s,opacity*(i?.45:.88));
+      // Wispy turbulent algae wake with per-note phase so notes never wiggle in lockstep.
+      for(let n=1;n<=12;n++) {
+        const f=n/12;
+        const wx=nx+sin(t*2.6+phase-n*.45)*s*f*.58;
+        const wy=y-s*(.45+f*2.9);
+        glow(n%3===0?mist:foam,wx,wy,s*(1.05-f*.72),s*(1.25-f*.55),opacity*light*(1-f)**1.4*.24);
       }
       if(!i) {
-        glow(foam,x,line,145*scale,50*scale,1);
-        glow(pearl,x,line,74*scale,9*scale,.94);
+        glow(foam,nx,line,150*scale,46*scale,.92);
+        glow(pearl,nx,line,72*scale,10*scale,.88);
       }
-      ctx.globalAlpha=opacity;
+      // Crisp floating label with soft dark-water halo for effortless readability.
+      ctx.save();
       ctx.globalCompositeOperation='source-over';
-      ctx.fillStyle=i?'#064265ec':'#a6ffff';
-      ctx.strokeStyle=i?'#69ecff':'#eeffff';
-      ctx.lineWidth=1.5;
-      ctx.beginPath();
-      ctx.arc(x,y,s,0,tau);
-      ctx.fill();ctx.stroke();
-      ctx.fillStyle=i?'#f1ffff':'#00304e';
-      ctx.fillText(k,x,y-1);
+      ctx.globalAlpha=opacity;
+      ctx.shadowColor='rgba(1,14,32,0.92)';
+      ctx.shadowBlur=10;
+      ctx.fillStyle=i?'#e2fbff':'#ffffff';
+      ctx.fillText(k,nx,y);
+      ctx.restore();
       ctx.globalCompositeOperation='lighter';
     }
   });
