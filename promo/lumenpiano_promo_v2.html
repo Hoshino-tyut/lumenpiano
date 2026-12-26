@@ -8,7 +8,7 @@
 section{width:min(100vw,177.77778dvh);aspect-ratio:16/9;position:relative;container-type:inline-size;user-select:none}
 canvas{width:100%;height:100%;display:block;touch-action:manipulation}
 nav{position:absolute;top:1%;left:49%;transform:translateX(-50%);width:max-content;display:flex;align-items:center;justify-content:center;gap:.25cqw;background:#fff;border:1px solid #dadce0;border-radius:3cqw;box-shadow:0 8px 24px rgba(60,64,67,.12)}
-.hide nav:not(:has(:focus-visible)){opacity:0;pointer-events:none}.hide{cursor:none}nav{cursor:auto}
+.hide nav{visibility:hidden;pointer-events:none}.hide input{opacity:0;cursor:none}.hide{cursor:none}nav{cursor:auto}
 nav button{padding:0 .2cqw;white-space:nowrap}button{background:none;color:#5f6368;border:0;height:3cqw;min-width:3cqw;display:flex;align-items:center;justify-content:center;gap:.5em;font:1.1cqw Arial,"Microsoft YaHei";cursor:pointer}
 button:hover,#start{color:#1a73e8}svg{width:1.23em;height:1.23em;fill:currentColor}
 input{position:absolute;left:5%;width:90%;top:92%;height:5%;margin:0;opacity:0;cursor:ew-resize}
@@ -39,7 +39,8 @@ output{font:500 1cqw Arial;color:#5f6368;font-variant-numeric:tabular-nums;white
 #aside,.talk,#pool{display:flex;align-items:center;gap:.82cqw}
 #aside,.say,#panel{background:white;box-shadow:0 .55cqw 1.65cqw #303c5415,0 .12cqw .35cqw #303c540b;border:1px solid #e5e9f0}
 #aside{left:50%;top:69%;translate:-50% 0;white-space:nowrap;gap:1.3cqw;padding:.55cqw 2.25cqw .55cqw .55cqw;font-size:2.48cqw;font-weight:600;color:#174ea6;border-radius:5cqw;transform-origin:center top}
-#aside.whisper{color:#303134;border-bottom-left-radius:.6cqw}
+#answer u{text-decoration:underline #4285f4 .105em;text-underline-offset:.17em}
+#callback{position:absolute;top:56%;left:50%;translate:-50% 0;color:#174ea6;font-size:2.48cqw;font-weight:600;white-space:nowrap;transform-origin:left bottom}
 #aside img,.talk img{width:7.6cqw;aspect-ratio:1;border-radius:50%;object-fit:cover}
 #aside img{box-shadow:0 .15cqw .6cqw #20212424}
 #twist,#end{inset:0;overflow:hidden}
@@ -71,7 +72,7 @@ output{font:500 1cqw Arial;color:#5f6368;font-variant-numeric:tabular-nums;white
  <div id="ask" class="bubble">Gemini，今天不想写作业了，我想弹钢琴。</div>
  <div id="reply">
   <img id="avatar" src="gemini_catgirl_avatar.jpg" alt="Gemini 猫娘">
-  <div id="answer" class="bubble">准奏喵！放心交给我一个人搞定～ ✨</div>
+  <div id="answer" class="bubble">准奏喵！放心交给我<u>一个人</u>搞定～ ✨</div>
  </div>
 </div>
 <div id="prompt" aria-hidden="true">
@@ -103,6 +104,7 @@ output{font:500 1cqw Arial;color:#5f6368;font-variant-numeric:tabular-nums;white
   <i></i><strong>拾光琴 · LumenPiano</strong>
   <span>39MB 便携版 · MIT 开源免费</span>
  </div>
+ <div id="callback" class="say">→ 已甩给屏幕前的你喵 🐾</div>
  <div id="return">
   <img id="peek" src="gemini_catgirl_avatar.jpg" alt="Gemini 猫娘">
   <a id="star" href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener"><span>★</span> 欢迎点颗 Star<small>（顺便救救作者的额度）</small></a>
@@ -128,7 +130,7 @@ const launch=pasteAt+bar, hardware=launch+8*phraseBeat, rgbBar=4*rgbBeat;
 const resolve=hardware+4*rgbBar, cadence=resolve+8*phraseBeat;
 const coldOpen=4.2, whisperHold=1.35, intro=6+whisperHold, stageStart=coldOpen+intro;
 // Beat positions stay in performance seconds. Only the transport includes intermissions.
-const asidePop=.08, chapterHold=1.4, chapterExit=.2;
+const asidePop=.08, chapterHold=.85, chapterExit=.2;
 const commands=[
  {beat:showAt,tag:'已甩给 Codex 喵',send:2.05,text:'不止钢琴，加上 6 种乐器音色。'},
  {beat:pasteAt,tag:'已甩给 Grok & Codex 喵',send:2.05,text:'粘贴简谱或 MP3，立刻能弹。'},
@@ -144,7 +146,7 @@ for(const cue of commands){
 }
 const twistAt=+(stageStart+cadence+2+breaks).toFixed(3), fadeAt=cadence+2-unit;
 // Cursor travel overlaps the proud reply. Only the zip follows the last hold.
-const gag={praise:0,proud:2,pool:3,click:3.8,shock:7,escape:9.2,zip:10.1,exit:10.42};
+const gag={praise:0,proud:2,pool:3,click:3.8,drop:4.2,shock:5.04,escape:7.24,zip:8.14,exit:8.89};
 const whiteAt=+(twistAt+gag.exit).toFixed(3), cardAt=+(whiteAt+.35).toFixed(3);
 const duration=+(cardAt+4.5).toFixed(3);
 function transportTime(beat){
@@ -169,9 +171,9 @@ function color(a,b,u){
  return '#'+[1,3,5].map(i=>Math.round(mix(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),u)).toString(16).padStart(2,'0')).join('');
 }
 const events=[];
-function note(t,m,d=.32,v=.6,i=instrument(t),kind='key'){
+function note(t,m,d=.32,v=.6,i=instrument(t),kind='key',part){
  if(!byMidi[m])throw Error(m);
- events.push({t,k:byMidi[m],d,v,i,kind});
+ events.push({t,k:byMidi[m],d,v,i,kind,part});
 }
 // Pachelbel, Canon in D, first published by Gustav Beckmann, Archiv für Musikwissenschaft I (1919).
 // Ground bass and first violin, with broken triads and a new keyboard accompaniment.
@@ -188,12 +190,12 @@ function canon(t,beat,n,offset=0){
 }
 canon(0,phraseBeat,8);canon(showAt,timbreBeat,24,8);
 [62,69,74,78].forEach((m,i)=>note(pasteAt+i*.16,m,1,.56));
-// The pasted degrees are syncopated inner voices under the continuing Canon.
-const pasteTimes=[0,.16,.75,.92,1.5,1.69,2.25].map(offset=>launch+offset*phraseBeat/.525);
-[62,62,69,69,71,71,69].forEach((m,i)=>note(pasteTimes[i],m,i===6?1:.14,.55,1));
+// Six eighth notes and a held fifth share the same clock as the key flashes.
+const pasteTimes=Array.from({length:7},(_,j)=>launch+j*phraseBeat/2);
+[62,62,69,69,71,71,69].forEach((m,i)=>note(pasteTimes[i],m,i===6?2*phraseBeat:.14,.82,1,'key','jianpu'));
 for(let j=0;j<8;j++){
  const t=launch+j*phraseBeat;
- note(t,melody[j],.49,.9);note(t,chords[j][0],.45,.66);
+ note(t,melody[j],.49,.9,0,'key','canon');note(t,chords[j][0],.45,.66);
  for(const m of chords[j].slice(1,4))note(t,m,.54,.22,5,'pad');
  note(t,50,.12,.7,0,'kick');
 }
@@ -219,10 +221,10 @@ const score=[
  {t:coldOpen+2.04,kind:'pop'},
  {t:twistAt+gag.praise,kind:'pop'},{t:twistAt+gag.proud,kind:'bell',hz:990},
  {t:twistAt+gag.click,kind:'switch',j:1},
- {t:twistAt+gag.click+.1,kind:'alarm'},
+ {t:twistAt+gag.drop,kind:'alarm'},
  {t:twistAt+gag.shock,kind:'pop'},{t:twistAt+gag.escape,kind:'send',hz:1230},
  {t:twistAt+gag.zip,kind:'zip'},{t:cardAt+.14,kind:'fanfare'},
- {t:askAt,kind:'pop'},{t:replyAt,kind:'bell',hz:880},{t:replyAt+.155,kind:'bell',hz:1318.51},
+ {t:askAt,kind:'pop'},{t:replyAt,kind:'key',k:byMidi[74],i:0,d:1.35,v:.92},{t:replyAt,kind:'bell',hz:880},{t:replyAt+.155,kind:'bell',hz:1318.51},
  ...[...strikes,...run].map(e=>({...e,t:e.t+coldOpen})),
  ...events.map(e=>({...e,t:transportTime(e.t)}))
 ];
@@ -312,9 +314,9 @@ function effect({kind,hz,m,d,v},t){
   break;
  case 'zip':{
   const out=stereo(bus,-.57);
-  out.pan.setValueAtTime(-.57,t);out.pan.linearRampToValueAtTime(1,t+.302);
-  air(out,t,.33,420,8500,.48,.23);
-  ping(out,t,248,.244,.35,2420,.248,'triangle',.201);break
+  out.pan.setValueAtTime(-.57,t);out.pan.linearRampToValueAtTime(1,t+.75);
+  air(out,t,.75,420,8500,.48,.52);
+  ping(out,t,248,.244,.75,2420,.62,'triangle',.46);break
  }
  case 'fanfare':
   // Roll Dmaj9 up from the peek, landing on the Star entrance.
@@ -346,7 +348,7 @@ function switchSound({j,send},at){
  g.gain.setValueAtTime(send?.1:.048,at);g.gain.exponentialRampToValueAtTime(.0001,at+.028);
  o.connect(g).connect(bus);o.start(at);o.stop(at+.03)
 }
-let ac,bus,music,dry,finale,impulse,master,noise,epoch,cursor=0,started=false,muted=false,running=true,origin=performance.now()/1000,held=0;
+let ac,bus,music,canonGain,dry,finale,impulse,master,noise,epoch,cursor=0,started=false,muted=false,running=true,origin=performance.now()/1000,held=0;
 function init(){
  ac=new AudioContext({latencyHint:'interactive'});
  master=ac.createGain();const comp=ac.createDynamicsCompressor();comp.threshold.value=-16;comp.ratio.value=4;
@@ -365,6 +367,11 @@ function resetBus(t){
  bus=ac.createGain();bus.connect(master);
  // Fade the full musical mix, including the room tail. Switches and bells bypass it.
  music=ac.createGain();
+ canonGain=ac.createGain();canonGain.connect(music);
+ const swell=transportTime(launch+4*phraseBeat),duck=10**(-6/20);
+ canonGain.gain.setValueAtTime(mix(duck,1,clamp((t-swell)/phraseBeat)),ac.currentTime);
+ if(t<swell)canonGain.gain.setValueAtTime(duck,epoch+swell);
+ if(t<swell+phraseBeat)canonGain.gain.linearRampToValueAtTime(1,epoch+swell+phraseBeat);
  const space=ac.createConvolver(),wet=ac.createGain(),mixOut=ac.createGain();
  space.buffer=impulse;wet.gain.value=.32;
  dry=mixOut;
@@ -391,7 +398,7 @@ function resetBus(t){
   gain.linearRampToValueAtTime(0,epoch+twistAt)
  }
 }
-function voice(event,at,out=music){
+function voice(event,at,out=event.part==='canon'?canonGain:music){
  const {k,d,v,i,kind}=event;
  if(kind==='switch')return switchSound(event,at);
  if(!k||kind==='kick')return effect(event,at);
@@ -715,7 +722,7 @@ const poses=[
  [showAt+3*bar,10,1.03,5,6,.04,.46,1],
  [pasteAt,4,1.02,0,6,.38,.58,1],
  [launch,9,1.037,0,-6,0,.22,1.02],
- [hardware,11,1.048,0,-67,.49,0,1.16],
+ [hardware,4,1.048,0,-67,.49,0,1.16],
  [hardware+3*rgbBar,3,1.04,0,-57,.39,0,1.13],
  [resolve,9,1,0,0,.08,.14,1]
 ];
@@ -945,7 +952,11 @@ function treeScene(t){
  });
  opacity(smooth(t,2.2,2.34)*(1-smooth(t,5.6,5.94)),()=>{
   pill(68,vy,228,68,card,rim);label('Gemini',182,vy,29,ink,600);
-  pill(32,vy+86,300,72,'#fef0c3','#f9ab00');label('☕ 摸鱼监工中',182,vy+87,32,'#713600',700)
+  const flip=smooth(t,3.64,4);
+  c.save();c.translate(182,vy+86);c.scale(1,Math.abs(Math.cos(Math.PI*flip)));
+  pill(-150,0,300,72,color('#e8f0fe','#fef0c3',flip),color('#4285f4','#f9ab00',flip));
+  label(flip<.5?'亲自写':'☕ 摸鱼监工中',0,1,32,color('#174ea6','#713600',flip),700);
+  c.restore()
  });
  opacity(smooth(t,4.52,4.86)*(1-smooth(t,5.35,5.7)),()=>{
   pill(854,730,246,54,'#e6f4ea','#a8dab5');label('✓ 332 tests OK',977,731,24,'#137333',600)
@@ -963,14 +974,12 @@ function treeScene(t){
 }
 // Derive every overlay from transport time, including backwards scrubs.
 const aside=$('#aside'),twist=$('#twist'),endCard=$('#end'),panel=$('#panel'),pointer=$('#pointer');
-const quotaRows=[['Gemini (猫娘)',96,'#188038'],['Codex (GPT)',4,'#c5221f'],['Grok',12,'#c5221f'],
- ['MiniMax',22,'#b06000'],['Claude',48,'#b06000']].map(([name,target,tone])=>{
+const quotaRows=[['Gemini (猫娘)',96],['Grok',12],['MiniMax',22],['Copilot',6],['Codex (GPT)',4]].map(([name,target])=>{
  const row=document.createElement('div');
- row.className='row';row.style.setProperty('--tone',tone);
+ row.className='row';
  row.innerHTML='<b></b>'+name+'<div class="track"><div></div></div>';
  panel.append(row);
- row.firstChild.textContent=target+'%';
- return {target,bar:row.lastChild.firstChild}
+ return {target,row,bar:row.lastChild.firstChild}
 });
 function popIn(el,t,extra=''){
  const u=clamp(t/.31),spring=1+(u-1)**2*(3.1*u-1);
@@ -979,12 +988,14 @@ function popIn(el,t,extra=''){
 }
 function syncAside(t,{cue,age}){
  const dt=cue?age-cue.send:t-2.04;
- const exit=cue?age-(cue.length-chapterExit):t-(2.2+whisperHold);
+ const exit=cue?age-(cue.length-chapterExit):t-(4.86+whisperHold);
  aside.hidden=dt<0||exit>=.16;
  if(aside.hidden)return;
- const line=cue?'→ '+cue.tag+' 🐾':'（小声）兄弟们，来活了喵… 🐾';
+ const line=cue?'→ '+cue.tag+' 🐾':'兄弟们，来活了喵 🐾';
  if(aside.lastChild.textContent!==line)aside.lastChild.textContent=line;
- aside.classList.toggle('whisper',!cue);
+ const shift=cue?0:smooth(t,2.2+whisperHold,2.75+whisperHold);
+ aside.style.top=(69+11*shift)+'%';
+ aside.style.left=(50-20*shift)+'%';
  popIn(aside,dt);
  aside.style.opacity=clamp(dt/(cue?asidePop:.16))*(1-smooth(exit,0,.16))
 }
@@ -1000,10 +1011,13 @@ function syncEnding(time){
   popIn($('#release'),age*.68);
   const u=clamp((age-.14)/.52),rise=1+(u-1)**2*(3.8*u-1);
   $('#peek').style.transform='translateY('+(115-91*rise)+'%) rotate('+(-13*rise)+'deg)';
-  popIn($('#star'),(age-.31)*.74)
+  popIn($('#star'),(age-.31)*.74);
+  popIn($('#callback'),age-.14)
  }
  if(twist.hidden)return;
- twist.style.opacity=1-smooth(t,gag.zip+.14,gag.exit);
+ const impact=clamp((t-gag.shock)/.26);
+ twist.style.transform='translateX('+(5*sin(impact*tau*3)*(1-impact))+'px)';
+ twist.style.opacity=1-smooth(t,gag.zip+.59,gag.exit);
  for(const id of ['praise','proud','pool','shock'])popIn($('#'+id),t-gag[id]);
  const click=t-gag.click,travel=smooth(click,-.55,0),press=1-clamp(Math.abs(click)/.11);
  pointer.style.left=(77-13*travel)+'%';
@@ -1012,9 +1026,12 @@ function syncEnding(time){
  pointer.style.transform='scale('+(1-.2*press)+')';
  if(press)$('#pool').style.transform='scale('+(1-.09*press)+')';
  popIn(panel,click);
- // Keep the percentages readable while the meters drop into place.
- quotaRows.forEach(({target,bar},j)=>{
-  const value=mix(100,target,smooth(click,.04+j*.025,.28+j*.025));
+ quotaRows.forEach(({target,row,bar},j)=>{
+  const age=t-gag.drop-(j-1)*.04;
+  const value=j?Math.round(mix(100,target,clamp(age/.66)**1.65)):target;
+  row.style.opacity=j&&age<0?0:1;
+  row.style.setProperty('--tone',value<40?'#c5221f':value<70?'#b06000':'#188038');
+  row.firstChild.textContent=value+'%';
   bar.style.transform='scaleX('+value/100+')'
  });
  const dash=clamp((t-gag.zip)/(gag.exit-gag.zip));
@@ -1081,8 +1098,13 @@ function showcase(t){
   visible.push(e);
   const release=(1-move(t,e.t+e.d,1))*(1-move(t,fadeAt));
   hits[l]=Math.max(hits[l]||0,move(t,e.t,.5)*release);
+  if(e.part==='jianpu'){
+   if(dt<=0)lights[l]=Math.max(lights[l]||0,1-smooth(-dt,.065,e.d+.12));
+   continue
+  }
+  const backing=t>=launch&&t<launch+5*phraseBeat&&e.t>=launch&&e.t<hardware;
   const lead=e.t>=launch&&e.t<launch+unit?launch:e.t-unit/2;
-  lights[l]=Math.max(lights[l]||0,move(t,lead,.5)*release);
+  lights[l]=Math.max(lights[l]||0,move(t,lead,.5)*release*(backing?.24:1));
  }
  c.save();
  const open=smooth(t,-.28,.48);
@@ -1235,10 +1257,8 @@ function hud(t,visible){
 }
 const icons={play:'M6 3L21 12 6 21Z',pause:'M5 3H10V21H5ZM14 3H19V21H14Z',again:'M4 4L7 7A9 9 0 1 1 3 14H6A6 6 0 1 0 9 9L12 12H4Z',full:'M2 2H10V5H5V10H2ZM14 2H22V10H19V5H14ZM2 14H5V19H10V22H2ZM19 14H22V22H14V19H19Z',sound:'M2 9H6L12 4V20L6 15H2ZM15 7Q21 12 15 17V14Q17 12 15 10ZM18 4Q28 12 18 20V17Q24 12 18 7Z',mute:'M2 9H6L12 4V20L6 15H2ZM15 9L17 7L19 10L21 7L23 9L21 12L23 15L21 17L19 14L17 17L15 15L17 12Z'};
 const svg=id=>'<svg viewBox="0 0 24 24"><path d="'+icons[id]+'"/></svg>';
-let timer;
 function show(){
- stage.classList.remove('hide');clearTimeout(timer);
- if(running||held===duration)timer=setTimeout(()=>stage.classList.add('hide'),1650)
+ stage.classList.toggle('hide',started&&running&&now()<duration)
 }
 function controls(){
  $('#start').innerHTML=svg(started&&running?'pause':'play')+(!started?'开启声音':running?'暂停':'播放');
@@ -1246,8 +1266,7 @@ function controls(){
  show()
 }
 function toggle(){
- if(!started)return play(held>=duration?0:held);
- if(!running)return play(held>=duration?0:held);
+ if(!started||!running)return play(held>=duration?0:held);
  held=now();running=false;ac.suspend();controls()
 }
 $('#start').onclick=toggle;$('#again').innerHTML=svg('again');$('#again').onclick=()=>play();
@@ -1284,7 +1303,7 @@ function frame(ms){
  if(ms<nextFrame-2)return;
  nextFrame=Math.max(nextFrame+1000/60,ms-4+1000/60);
  let t=now();
- if(t>=duration&&running){manual=[];held=t=duration;running=false;controls();stage.classList.add('hide')}
+ if(t>=duration&&running){manual=[];held=t=duration;running=false;controls()}
  const beat=performanceAt(t).t;
  manual=manual.filter(e=>beat-e.t<1&&beat>=e.t);
  render(t);
