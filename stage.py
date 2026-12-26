@@ -350,7 +350,8 @@ class Stage:
                 p.show_pitch_names,p.show_colors,p.loading,
                 p.filename,id(p.song),p.index,p.track_index,p.partner,p.want_lights,
                 p.restarting,p.audio,str(p.lights.status) if p.lights else "",self.menu,
-                self.immersive,p.show_notation)
+                self.immersive,p.show_notation,p.synth is not None,p.midi_listener is not None,
+                p.duel_session is not None,p.rhythm_mode,p.duel_summary)
         rebuild=self.layout!=layout
         if rebuild:
             self.layout=layout
@@ -494,6 +495,11 @@ class Stage:
         if getattr(p,"rhythm_mode",False) and judge is not None:
             _,g=judge.grade()
             text(552,328,f"节奏评级 {g['grade']}  ·  得分 {g['score']}  ·  P {g['perfect']} / G {g['good']} / M {g['miss']}",12,MINT,"center",True)
+        if p.duel_summary:
+            players=p.duel_summary
+            line="     ".join(f"{key.upper()}  命中 {players[key]['hits']}  错键 {players[key]['misses']}"
+                              for key in ("p1","p2"))
+            text(552,376,line,13,MINT,"center",True)
         text(552,354,"空格再来一次    ·    Esc 松开所有键",14,MUTED,"center")
 
     @staticmethod
@@ -546,7 +552,7 @@ class Stage:
         self.dot(736,23,self.device_color,4)
         text(751,23,state,14,TEXT,limit=82)
         self.hit(722,6,116,34,lambda:self.show("settings"))
-        text(897,23,"读取中…" if p.loading else "导入 MIDI",14,TEXT,"center")
+        text(897,23,"读取中…" if p.loading else "导入乐谱",14,TEXT,"center")
         self.hit(846,7,102,32,p.import_midi)
         control(954,40,self.menu=="settings")
         text(974,22,"⚙",22,TEXT,"center",face="Segoe UI Symbol")
@@ -576,8 +582,16 @@ class Stage:
         self.hit(1043,66,42,44,lambda:p.select(p.index))
         if p.autoplay:
             text(28,155,"自动演示中 · 按任意琴键停止",14,MINT)
-        elif not p.audio:
+        elif not p.audio and p.synth is None:
             text(28,155,"音源不可用",14,RED)
+        elif p.duel_session is not None:
+            text(28,155,"双人合练 · P1 左手区 / P2 右手区",14,MINT)
+        elif p.duel_summary and p.pos<len(p.song):
+            players=p.duel_summary
+            text(28,155,"上局命中 / 错键   "+"   ".join(
+                f"{k.upper()}  {players[k]['hits']} / {players[k]['misses']}" for k in ("p1","p2")),13,MINT)
+        elif p.synth is not None:
+            text(28,155,"SoundFont 已启用",14,MINT)
         self.images.draw(W/2,665,fx.console,W-28,36)
         for x in (204,446,648,961):
             c.create_line(x,658,x,672,fill="#355577")
@@ -632,7 +646,8 @@ class Stage:
             elif p.before_demo[0]:
                 items.append((p.before_demo[1],p.restore_import,False))
             items.append(("扩展曲库（14首）",p.open_catalog,p.index==-2))
-            items.append(("＋  导入 MIDI",p.import_midi,False))
+            items.append(("自由演奏伴奏台",p.open_freestyle,False))
+            items.append(("＋  导入 MIDI / MusicXML",p.import_midi,False))
             stride=min(41,(H-118)//len(items))
             width,h=264,61+len(items)*stride
             sections=[(x,75,title,items)]
@@ -641,9 +656,12 @@ class Stage:
             hardware=[("关闭实体灯" if p.want_lights else "开启实体灯",p.toggle,p.want_lights),
                    ("日常常亮背光",p.toggle_ambient_lights,getattr(p,"ambient_lights",False)),
                    ("重新连接 T88",p.reconnect,False),
-                   ("左右手灯光颜色",lambda:hands.settings(p),False)]
+                   ("左右手灯光颜色",lambda:hands.settings(p),False),
+                   ("加载 SoundFont 音色",p.load_soundfont,p.synth is not None),
+                   ("USB MIDI 输入",p.toggle_midi_in,p.midi_listener is not None)]
             training=[("练习设置（速度/循环）",lambda:practice.settings(p),False),
-                   ("练习报告与弱项",p.open_stats,False)]
+                   ("练习报告与弱项",p.open_stats,False),
+                   ("双人分键盘模式",p.toggle_duel_mode,p.duel_session is not None)]
             items=[("练习模式："+p.HAND_MODES[p.hand_mode],p.cycle_hand_mode,p.hand_mode!="both"),
                    ("MIDI 自动移调（白键适配）",p.toggle_auto_transpose,getattr(p,"auto_transpose",False)),
                    ("指法数字提示（1–5）",p.toggle_fingering,getattr(p,"show_fingering",False)),
@@ -655,7 +673,7 @@ class Stage:
             items.append(("退出全屏" if p.fullscreen else "全屏",p.toggle_fullscreen,False))
             items.append(("重新开始",lambda:p.select(p.index),False))
             items.append(("重启加载最新版",p.restart,False))
-            width,stride=594,35
+            width,stride=594,31
             col,pad,size,limit=width//2,24,14,208
             x=W-10-width
             split=104+len(hardware)*stride
@@ -683,6 +701,8 @@ class Stage:
                                        p.toggle_fingering,p.toggle_rhythm_mode,p.toggle_autoplay):
                     self.images.draw(right-18,cy,fx.switch,active,
                                      tags=("switch","enabled" if active else "disabled"))
+                elif settings and fn in (p.toggle_midi_in,p.toggle_duel_mode):
+                    self.text(right-18,cy,"开" if active else "关",14,MINT if active else MUTED,"center",True)
                 elif settings and name=="左右手灯光颜色":
                     for i,color in enumerate(p.palette):
                         self.dot(right-26+i*19,cy,color,7,tags="swatch")

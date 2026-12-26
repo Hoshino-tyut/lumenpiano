@@ -17,6 +17,13 @@ from stats_dialog import show_stats_dialog
 from transpose import best_transpose
 from catalog_dialog import show_catalog_dialog
 from rhythm import RhythmJudge
+from clock import UnifiedClock, SpeedTrainer, MAX_SPEED
+from duel import DuelSession, COOP
+from freestyle import DrumLoop
+import freestyle_dialog
+import midi_in
+import musicxml_import
+import synth
 
 HOME = "ASDFGHJKL"
 KEYS = "ZXCVBNM" + HOME + "QWERTYUIOP"
@@ -41,6 +48,15 @@ class Piano:
     NOTATION_NAMES={False:"关闭","jianpu":"简谱","staff":"五线谱"}
     accompaniment_job=None
     accompaniment_keys=""
+    synth=None
+    midi_listener=None
+    speed_trainer_on=False
+    duel_session=None
+    duel_summary=None
+    freestyle_window=None
+    drum_job=None
+    chord_job=None
+    chord_notes=()
     SPEEDS=(0.5,0.75,1.0,1.25)
 
     def __init__(self,root):
@@ -63,6 +79,9 @@ class Piano:
             self.icon.put(MINT,to=(3+i*6,16-h//2,6+i*6,16+h//2))
         root.iconphoto(True,self.icon)
         self.pending_draw=None
+        self.synth=None
+        self.midi_listener=None
+        self.midi_keys=set()
         self.midi=ct.windll.winmm
         self.handle=ct.c_void_p()
         self.audio=self.midi.midiOutOpen(ct.byref(self.handle),-1,0,0,0)==0
@@ -78,6 +97,8 @@ class Piano:
         self.count_job=None
         self.count_left=0
         self.speed=1.0
+        self.speed_trainer_on=False
+        self.speed_trainer=SpeedTrainer(self.speed)
         self.loop_a=None
         self.loop_b=None
         self.autoplay=False
@@ -97,12 +118,9 @@ class Piano:
         self.transpose_semitones=0
         self.show_fingering=False
         self.rhythm_mode=False
-        self.rhythm_judge=None
-        self._rhythm_step_start=perf_counter()
         self.catalog_song=None
         self.ambient_lights=False
         self.stats=PracticeStats()
-        self._reset_session_stats()
         self.send_program()
         self.held=set()
         self.playing={}
@@ -235,6 +253,7 @@ class Piano:
     def set_speed(self,value):
         if value in self.SPEEDS:
             self.speed=value
+            self._align_clock()
             self.draw()
 
     def loop_on(self):
@@ -247,6 +266,7 @@ class Piano:
             return
         self.loop_a=min(max(self.pos,0),len(self.song)-1)
         self.loop_b=None
+        self._align_clock()
         self.draw()
 
     def set_loop_b(self):
@@ -261,13 +281,21 @@ class Piano:
         if not self.loop_a<=self.pos<=self.loop_b:
             self.jump(self.loop_a)
         else:
+            self._align_clock()
             self.draw()
 
     def clear_loop(self):
         self.loop_a=self.loop_b=None
+        self._align_clock()
         self.draw()
 
     def _reset_session_stats(self):
+        self._reset_rhythm_judge()
+        if self.duel_session is not None:
+            self._snapshot_duel()
+            self.duel_session.reset()
+        else:
+            self.duel_summary=None
         self._hits=0
         self._key_hits={}
         self._key_misses={}
@@ -288,6 +316,8 @@ class Piano:
     def _record_hit(self,k):
         if not hasattr(self,"_key_hits"):
             self._reset_session_stats()
+        if self.duel_session is not None:
+            self.duel_session.record_hit(self.duel_session.owner(k))
         self._hits+=1
         self._key_hits[k]=self._key_hits.get(k,0)+1
         if k in KEYS and hasattr(self,"index") and hasattr(self,"octave"):
@@ -297,6 +327,8 @@ class Piano:
     def _record_miss(self,k):
         if not hasattr(self,"_key_misses"):
             self._reset_session_stats()
+        if self.duel_session is not None:
+            self.duel_session.record_miss(self.duel_session.owner(k))
         self._key_misses[k]=self._key_misses.get(k,0)+1
         if k in KEYS and hasattr(self,"index") and hasattr(self,"octave"):
             pname=pitch_name(self.pitch(k))
@@ -363,7 +395,6 @@ class Piano:
         self.fresh.clear()
         self.voices=None
         self._reset_session_stats()
-        self._reset_rhythm_judge()
         if self.stage:
             self.stage.reset_motion(self.pos)
             self.stage.reveal()
@@ -380,20 +411,65 @@ class Piano:
         self.show_fingering=not getattr(self,"show_fingering",False)
         self.draw()
 
+    def _align_clock(self):
+        now=perf_counter()
+        if not hasattr(self,"clock"):
+            self.clock=UnifiedClock(getattr(self,"bpm",80))
+        self.clock.bpm=getattr(self,"bpm",80)
+        self.clock.speed=getattr(self,"speed",1.0)
+        self.clock.switch_mode("rhythm" if getattr(self,"rhythm_mode",False) else "wait",now)
+        self._rhythm_step_start=now
+        if self.clock.mode=="rhythm":
+            steps=self.loop_b-self.loop_a+1 if self.loop_on() else len(getattr(self,"song",()))
+            if getattr(self,"rhythm_judge",None) is None:
+                self.rhythm_judge=RhythmJudge(self.clock.bpm)
+            self.rhythm_judge.bpm=self.clock.bpm*self.clock.speed
+            self.rhythm_judge.total_steps=steps or 1
+
     def _reset_rhythm_judge(self):
-        if getattr(self,"rhythm_mode",False):
-            self.rhythm_judge=RhythmJudge(
-                bpm=getattr(self,"bpm",80),
-                total_steps=len(getattr(self,"song",())) or 1,
-            )
-            self._rhythm_step_start=perf_counter()
-        else:
-            self.rhythm_judge=None
+        self.rhythm_judge=None
+        self._rhythm_wrong=0
+        self.clock=UnifiedClock(getattr(self,"bpm",80))
+        self._align_clock()
 
     def toggle_rhythm_mode(self):
         self.rhythm_mode=not getattr(self,"rhythm_mode",False)
-        self._reset_rhythm_judge()
+        self._align_clock()
         self.draw()
+
+    def _snapshot_duel(self):
+        result=self.duel_session.summary()
+        if self.duel_summary is None or result["p1"]["attempts"] or result["p2"]["attempts"]:
+            self.duel_summary=result
+
+    def _finish_round(self):
+        if self.duel_session is not None and not self.loop_on():
+            self._snapshot_duel()
+        if not self.speed_trainer_on:
+            return
+        judge=self.rhythm_judge if self.rhythm_mode else None
+        # Wrong keys also count as judge misses. Only add timing misses here.
+        misses=max(0,judge.miss_count-self._rhythm_wrong) if judge else 0
+        self.speed_trainer.speed=min(self.speed,MAX_SPEED)
+        self.speed,_=self.speed_trainer.finish_round(
+            wrong_keys=self.errors,misses=misses,
+            grade=judge.grade()[0] if judge else None,mode=self.clock.mode)
+        self.clock.speed=self.speed
+        if getattr(self,"stats",None) is not None:
+            try:
+                self.stats.set_recommended_speed(self._current_song_name(),self.speed)
+            except OSError:
+                pass
+
+    def toggle_duel_mode(self):
+        if self.duel_session is None:
+            self.duel_session=DuelSession(COOP)
+            self.duel_summary=None
+        else:
+            self._snapshot_duel()
+            self.duel_session=None
+        self.draw()
+        return self.duel_summary
 
     def toggle_ambient_lights(self):
         self.ambient_lights=not getattr(self,"ambient_lights",False)
@@ -413,6 +489,7 @@ class Piano:
 
     def wrap_loop(self):
         if self.loop_on() and self.pos>self.loop_b:
+            self._finish_round()
             self.pos=self.loop_a
             self.errors=0
             self.combo=0
@@ -465,11 +542,16 @@ class Piano:
     def autoplay_interval(self):
         return max(80,round(1000*STEP_SECONDS/self.speed))
 
-    def auto_send(self,numbers,on):
-        if not self.audio:
-            return
+    def auto_send(self,numbers,on,channel=0):
         for n in numbers:
-            self.midi.midiOutShortMsg(self.handle,(0x90 if on else 0x80)|(n<<8)|(92<<16))
+            if self.synth is not None:
+                if on:
+                    self.synth.note_on(n,92,channel)
+                else:
+                    self.synth.note_off(n,channel)
+            elif self.audio:
+                status=(0x90 if on else 0x80)|channel
+                self.midi.midiOutShortMsg(self.handle,status|(n<<8)|(92<<16))
 
     def start_autoplay(self):
         if not self.song or getattr(self,"autoplay",False):
@@ -591,8 +673,10 @@ class Piano:
     def import_midi(self):
         if self.loading:
             return
-        path=filedialog.askopenfilename(parent=self.root,title="选择 MIDI 曲子",
-            filetypes=[("MIDI 曲子","*.mid *.midi"),("所有文件","*.*")])
+        path=filedialog.askopenfilename(parent=self.root,title="选择 MIDI 或 MusicXML 乐谱",
+            filetypes=[("支持的乐谱","*.mid *.midi *.musicxml *.xml *.mxl"),
+                       ("MIDI 曲子","*.mid *.midi"),("MusicXML","*.musicxml *.xml *.mxl"),
+                       ("所有文件","*.*")])
         if not path:
             return
         self.loading=True
@@ -600,7 +684,10 @@ class Piano:
         results=self.import_result
         def parse():
             try:
-                results.put((Path(path).stem,load_tracks(path),None))
+                score=Path(path)
+                loader=musicxml_import.load_musicxml_tracks if score.suffix.lower() in (
+                    ".musicxml",".xml",".mxl") else load_tracks
+                results.put((score.stem,loader(path),None))
             except Exception as exc:
                 results.put(("",[],str(exc) if isinstance(exc,ValueError) else "无法读取，请检查文件是否完整。"))
         threading.Thread(target=parse,daemon=True).start()
@@ -691,7 +778,68 @@ class Piano:
         popup.grab_set()
         choices.focus_set()
 
+    def open_freestyle(self):
+        if self.freestyle_window is None:
+            window=freestyle_dialog.show_freestyle_dialog(
+                self.root,on_chord=self._play_chord,on_drum=self._play_drums)
+            self.freestyle_window=window
+            window.bind("<Destroy>",self._freestyle_event,add="+")
+            window.bind("<FocusOut>",self._freestyle_event,add="+")
+        else:
+            self.freestyle_window.lift()
+        return self.freestyle_window
+
+    def _freestyle_event(self,event):
+        if event.widget is not self.freestyle_window:
+            return
+        if event.type==tk.EventType.Destroy:
+            self.freestyle_window=None
+        self._stop_freestyle()
+
+    def _stop_chord(self):
+        if self.chord_job is not None:
+            self.root.after_cancel(self.chord_job)
+            self.chord_job=None
+        # A separate melodic channel keeps pad releases off held piano keys.
+        self.auto_send(self.chord_notes,False,channel=1)
+        self.chord_notes=()
+
+    def _play_chord(self,pitches):
+        self._stop_chord()
+        window=self.freestyle_window
+        block=window.pattern=="up" and window.octaves==1
+        groups=iter([pitches] if block else [(n,) for n in pitches])
+        def play_next():
+            self.chord_job=None
+            self._stop_chord()
+            self.chord_notes=next(groups,())
+            if self.chord_notes:
+                self.auto_send(self.chord_notes,True,channel=1)
+                delay=self.beat_ms() if block else self.beat_ms()//4
+                self.chord_job=self.root.after(delay,play_next)
+        play_next()
+
+    def _play_drums(self,style,playing):
+        if self.drum_job is not None:
+            self.root.after_cancel(self.drum_job)
+            self.drum_job=None
+        if playing:
+            loop=DrumLoop(style)
+            def tick():
+                for note,velocity in loop.advance():
+                    self._drum_hit(note,velocity)
+                self.drum_job=self.root.after(round(self.beat_ms()/loop.steps_per_beat),tick)
+            tick()
+
+    def _stop_freestyle(self):
+        self._stop_chord()
+        self._play_drums(None,False)
+        window=self.freestyle_window
+        if window is not None and window.playing:
+            window._toggle_drums()
+
     def blur(self,event):
+        self._stop_freestyle()
         self.f11_down=False
         self.shift_down=False
         self.sustain_latched=False
@@ -724,16 +872,52 @@ class Piano:
             self.shift_down=False
             self.apply_sustain()
         # Flush notes held by CC64 on a reset, preserving the pedal setting.
-        if not keep_accompaniment and self.hand_mode!="both" and self.sustain_sent and self.audio:
-            self.midi.midiOutShortMsg(self.handle,0xB0 | (64<<8))
+        if not keep_accompaniment and self.hand_mode!="both" and self.sustain_sent:
+            self._send_sustain(False)
             self.apply_sustain(force=True)
         self.sync_light()
 
     def program_name(self):
         return self.PROGRAMS[self.program][1]
 
+    def load_soundfont(self,path=None):
+        if path is None:
+            path=filedialog.askopenfilename(parent=self.root,title="加载 SoundFont 音色",
+                                             filetypes=[("SoundFont","*.sf2")])
+        if not path:
+            return False
+        try:
+            engine=synth.create_audio_engine(soundfont_path=path,prefer_sf2=True)
+        except Exception as exc:
+            messagebox.showwarning("音色加载失败",str(exc),parent=self.root)
+            return False
+        if engine.backend_name in ("winmm","null"):
+            engine.close()
+            messagebox.showwarning("音色加载失败","已保留原音源。请检查 SF2 文件、输出设备及 tinysoundfont 和 sounddevice 依赖。",parent=self.root)
+            return False
+        self.silence()
+        if self.synth is not None:
+            self.synth.close()
+        elif self.audio:
+            self.midi.midiOutReset(self.handle)
+        self.synth=engine
+        self.send_program()
+        self.apply_sustain(force=True)
+        self.resume_preview(None)
+        return True
+
     def send_program(self):
-        if self.audio:
+        if self.synth is not None:
+            # Small SoundFonts often ship only a piano. Skip absent presets.
+            for offset in range(len(self.PROGRAMS)):
+                index=(self.program+offset)%len(self.PROGRAMS)
+                try:
+                    self.synth.program_change(self.PROGRAMS[index][0])
+                except RuntimeError:
+                    continue
+                self.program=index
+                break
+        elif self.audio:
             self.midi.midiOutShortMsg(self.handle,0xC0 | (self.PROGRAMS[self.program][0]<<8))
 
     def cycle_program(self):
@@ -748,21 +932,32 @@ class Piano:
         on=self.sustain_on()
         if force or on!=self.sustain_sent:
             self.sustain_sent=on
-            if self.audio:
-                self.midi.midiOutShortMsg(self.handle,0xB0 | (64<<8) | ((127 if on else 0)<<16))
+            self._send_sustain(on)
         self.draw()
+
+    def _send_sustain(self,on):
+        if self.synth is not None:
+            self.synth.set_sustain(on)
+        elif self.audio:
+            self.midi.midiOutShortMsg(self.handle,0xB0 | (64<<8) | ((127 if on else 0)<<16))
 
     def toggle_sustain(self):
         self.sustain_latched=not self.sustain_latched
         self.apply_sustain()
 
     def beat_ms(self):
-        return round(60000/self.bpm)
+        if not hasattr(self,"clock") or self.clock.bpm!=self.bpm or self.clock.speed!=getattr(self,"speed",1.0):
+            self._align_clock()
+        return round(1000*self.clock.step_seconds())
 
     def metro_click(self,accent):
-        if self.audio:
-            note=76 if accent else 77
-            self.midi.midiOutShortMsg(self.handle,0x99 | (note<<8) | ((112 if accent else 84)<<16))
+        self._drum_hit(76 if accent else 77,112 if accent else 84)
+
+    def _drum_hit(self,note,velocity):
+        if self.synth is not None:
+            self.synth.drum_hit(note,velocity)
+        elif self.audio:
+            self.midi.midiOutShortMsg(self.handle,0x99 | (note<<8) | (velocity<<16))
 
     def metro_fire(self):
         self.metro_job=None
@@ -795,6 +990,7 @@ class Piano:
         steps=self.BPM_STEPS
         i=steps.index(self.bpm) if self.bpm in steps else 0
         self.bpm=steps[(i+1)%len(steps)]
+        self._align_clock()
         if self.metronome:
             self.start_metro()
         self.draw()
@@ -877,7 +1073,7 @@ class Piano:
         return groups
 
     def sound(self,k,on):
-        if self.audio:
+        if self.synth is not None or self.audio:
             if on:
                 n=self.pitch(k)
                 self.playing[k]=n
@@ -885,8 +1081,7 @@ class Piano:
                 n=self.playing.pop(k,None)
                 if n is None:
                     return
-            self.midi.midiOutShortMsg(self.handle,(0x90 if on else 0x80) |
-                (n<<8) | (92<<16))
+            self.auto_send((n,),on)
 
     def cycle_hand_mode(self):
         modes=list(self.HAND_MODES)
@@ -937,7 +1132,7 @@ class Piano:
         judge=getattr(self,"rhythm_judge",None)
         if judge is not None and getattr(self,"rhythm_mode",False):
             now_t=perf_counter()
-            delta=(now_t-getattr(self,"_rhythm_step_start",now_t))-judge.beat_seconds()
+            delta=now_t-self._rhythm_step_start-self.clock.step_seconds()
             judge.judge_hit(delta)
             self._rhythm_step_start=now_t
         for note in getattr(self,"latched",set()).copy():
@@ -951,6 +1146,7 @@ class Piano:
             if start is not None:
                 self.elapsed=perf_counter()-start
             if self.hand_mode=="both" or self._hits or self.errors:
+                self._finish_round()
                 self._commit_session_stats()
             if getattr(self,"stage",None):
                 self.stage.reveal()
@@ -997,6 +1193,7 @@ class Piano:
                 judge=getattr(self,"rhythm_judge",None)
                 if judge is not None and getattr(self,"rhythm_mode",False):
                     judge.record_miss()
+                    self._rhythm_wrong+=1
                 self.errors+=1
                 self.combo=0
                 self.wrong=k
@@ -1087,7 +1284,46 @@ class Piano:
             self.connect()
         self.draw()
 
+    def _disconnect_midi(self):
+        listener,self.midi_listener=self.midi_listener,None
+        if listener is not None:
+            try:
+                listener.close()
+            except (OSError,RuntimeError):
+                pass
+            for key in self.midi_keys:
+                self.up(key)
+            self.midi_keys.clear()
+
+    def toggle_midi_in(self):
+        if self.midi_listener is not None:
+            self._disconnect_midi()
+        else:
+            ports=midi_in.list_input_ports()
+            if not ports:
+                messagebox.showinfo("USB MIDI 输入","未找到 MIDI 输入端口。请连接键盘并确认已安装 python-rtmidi。",parent=self.root)
+                return
+            try:
+                self.midi_listener=midi_in.MidiInputListener(ports[0])
+            except Exception as exc:
+                messagebox.showwarning("无法打开 MIDI 输入",str(exc),parent=self.root)
+        self.draw()
+
     def poll(self):
+        if self.midi_listener is not None:
+            try:
+                events=self.midi_listener.poll()
+            except (OSError,RuntimeError):
+                self._disconnect_midi()
+                messagebox.showwarning("USB MIDI 输入","键盘已断开，请重新连接。",parent=self.root)
+            else:
+                for key,pressed in events:
+                    if pressed:
+                        self.midi_keys.add(key)
+                        self.down(key)
+                    else:
+                        self.midi_keys.discard(key)
+                        self.up(key)
         if self.loading:
             self.finish_import()
         if self.lights and not self.lights.is_alive():
@@ -1103,6 +1339,10 @@ class Piano:
         self.poll_id=self.root.after(30,self.poll)
 
     def close(self):
+        self._disconnect_midi()
+        if self.freestyle_window is not None:
+            self.freestyle_window.destroy()
+        self._stop_freestyle()
         self.stop_metro()
         self.stop_count()
         self.silence()
@@ -1115,9 +1355,12 @@ class Piano:
             self.lights.stop()
             if hasattr(self.lights,"is_alive") and self.lights.is_alive():
                 self.lights.join(timeout=0.8)
+        if self.sustain_sent:
+            self._send_sustain(False)
+        if self.synth is not None:
+            self.synth.close()
+            self.synth=None
         if self.audio:
-            if self.sustain_sent:
-                self.midi.midiOutShortMsg(self.handle,0xB0 | (64<<8))
             self.midi.midiOutReset(self.handle)
             self.midi.midiOutClose(self.handle)
         self.root.destroy()

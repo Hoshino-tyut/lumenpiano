@@ -59,6 +59,11 @@ def settings(app):
         b.pack(side="left",padx=3)
         speed_buttons.append((value,b))
     refresh_speed()
+    trainer=tk.BooleanVar(popup,value=app.speed_trainer_on)
+    tk.Checkbutton(speed_row,text="自动速度爬坡",variable=trainer,
+                   command=lambda:setattr(app,"speed_trainer_on",trainer.get()),
+                   bg=CARD,fg=TEXT,selectcolor=BUTTON,activebackground=CARD,activeforeground=TEXT,
+                   highlightthickness=0,font=("Microsoft YaHei UI",10)).pack(side="left",padx=5)
 
     # A-B loop
     tk.Label(popup,text="循环",bg=BG,fg=TEXT,font=("Microsoft YaHei UI",11)).grid(row=2,column=0,sticky="w",pady=6)
