@@ -87,6 +87,7 @@ class WebBridge:
         self._songs = _library()
         self._imported = None
         self._held = {}
+        self._direct_pitches = set()
         self._load(self._songs["twinkle"])
 
     def _load(self, song, melody=None):
@@ -148,6 +149,7 @@ class WebBridge:
         self._audio.all_notes_off()
         self._audio.set_sustain(self._sustain)
         self._held.clear()
+        self._direct_pitches.clear()
         self._fresh = set()
         self._wrong = ""
         self._pos = self._a if self._b is not None else 0
@@ -209,8 +211,22 @@ class WebBridge:
     @_locked
     def get_state(self):
         return dict(self._state(), pitches={k: midi_import.pitch_name(n) for k, n in PITCH.items()},
+                    white_pitches=PITCH.copy(),
                     songs=[{k: song[k] for k in ("id", "title", "level", "bpm")}
                            for song in self._songs.values()])
+
+    @_locked
+    def claim_soundfont_tip(self):
+        # WebView2's private profile discards localStorage on exit.
+        marker = self._stats.path.with_name("soundfont-tip-seen")
+        try:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch(exist_ok=False)
+        except FileExistsError:
+            return False
+        except OSError:
+            pass  # Read-only profile: show only on the first render this session.
+        return True
 
     def _commit(self):
         if not (self._hits or self._misses):
@@ -379,7 +395,7 @@ class WebBridge:
     @_locked
     def stop_demo(self):
         for pitch in tuple(self._voices):
-            if pitch not in self._held.values():
+            if not self._pitch_held(pitch):
                 self._audio.note_off(pitch)
         self._cancel_voices()
         return self._state()
@@ -390,6 +406,26 @@ class WebBridge:
             self._advance(monotonic(), demo=True)
         return self._state()
 
+    def _pitch_held(self, pitch):
+        return pitch in self._direct_pitches or pitch in self._held.values()
+
+    @_locked
+    def pitch_down(self, midi_note):
+        """Play a piano pitch without entering the practice input path."""
+        if type(midi_note) is not int or not 0 <= midi_note <= 127:
+            return
+        if not self._pitch_held(midi_note):
+            self._audio.note_on(midi_note)
+        self._direct_pitches.add(midi_note)
+
+    @_locked
+    def pitch_up(self, midi_note):
+        if type(midi_note) is not int or midi_note not in self._direct_pitches:
+            return
+        self._direct_pitches.remove(midi_note)
+        if midi_note not in self._voices and not self._pitch_held(midi_note):
+            self._audio.note_off(midi_note)
+
     @_locked
     def key_down(self, key):
         k = key.upper()
@@ -399,7 +435,8 @@ class WebBridge:
         self._catch_up(now)
         step = self._player(self._current())
         pitch = self._current().get(k, PITCH[k])
-        self._audio.note_on(pitch)
+        if pitch not in self._direct_pitches:
+            self._audio.note_on(pitch)
         self._held[k] = pitch
         self._wrong = ""
         if step and k not in self._fresh:
@@ -438,7 +475,7 @@ class WebBridge:
         self._midi_keys.discard(k)
         pitch = self._held.pop(k, None)
         if pitch is not None:
-            if pitch not in self._voices and pitch not in self._held.values():
+            if pitch not in self._voices and not self._pitch_held(pitch):
                 self._audio.note_off(pitch)
             if not self._rhythm:
                 self._fresh.discard(k)
@@ -468,13 +505,13 @@ class WebBridge:
         # A previous pad release must never silence a newer or held note.
         token = object()
         self._voices[pitch] = token
-        if pitch not in self._held.values():
+        if not self._pitch_held(pitch):
             self._audio.note_on(pitch)
 
         def release():
             if self._voices.get(pitch) is token:
                 del self._voices[pitch]
-                if pitch not in self._held.values():
+                if not self._pitch_held(pitch):
                     self._audio.note_off(pitch)
         self._later(duration, release)
 
@@ -535,7 +572,7 @@ class WebBridge:
                     raise RuntimeError("音源回退")
                 candidate.program_change(PROGRAMS[self._program][0])
                 candidate.set_sustain(self._sustain)
-                for pitch in self._held.values():
+                for pitch in self._direct_pitches.union(self._held.values()):
                     candidate.note_on(pitch)
             except Exception:
                 if candidate is not None and candidate is not self._audio:

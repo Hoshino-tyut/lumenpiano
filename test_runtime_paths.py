@@ -49,10 +49,10 @@ class RuntimePathsTests(unittest.TestCase):
     def test_directory_priority(self):
         user = self.font(self.user, "GeneralUser.sf2")
         self.assertEqual(paths.find_default_soundfont(), user)
+        local = self.font(self.cwd, "GeneralUser.sf2")
+        self.assertEqual(paths.find_default_soundfont(), local)
         bundled = self.font(self.app, "Piano.sf2")
         self.assertEqual(paths.find_default_soundfont(), bundled)
-        local = self.font(self.cwd, "Local.sf2")
-        self.assertEqual(paths.find_default_soundfont(), local)
 
     def test_generaluser_and_alphabetical_order(self):
         self.font(self.app, "Z.sf2")

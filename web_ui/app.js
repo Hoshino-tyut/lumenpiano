@@ -36,6 +36,7 @@ for(const b of all('[data-icon]')) {
   if(b.title) b.setAttribute('aria-label',b.title);
 }
 const panel=$('dialog'), keycaps={}, centers={}, sources=new Map();
+const blackKeys=new Map();
 let state, api, queue=Promise.resolve(), messageTimer, beatTimer, beatIndex=0;
 let autoPlaying=false, autoTimer=null, autoHeld=[];
 let drumStyle='', drumTimer, drumIndex=0, arpIndex=0, polling=false;
@@ -57,6 +58,12 @@ function notify(message) {
   box.hidden=false;
   clearTimeout(messageTimer);
   messageTimer=setTimeout(()=>box.hidden=true,3500);
+}
+async function suggestSoundFont(backend) {
+  if(!['WinMM','Null','静音'].includes(backend)) return;
+  if(!await api.claim_soundfont_tip()) return;
+  const intro=backend==='WinMM'?'想试试更真实的琴声？':'当前没有声音。';
+  notify(intro+'把 .sf2 文件放进 soundfonts/ 后重启，或在「设置 → 音频与硬件」加载音色。');
 }
 // Keep physical down/up order across pywebview's per-call worker threads.
 function call(method,...args) {
@@ -121,7 +128,10 @@ function render(data) {
   state={...old,...data};
   const s=state;
   targetTime=s.due_in==null?null:performance.now()+s.due_in*1000;
-  if(!old) makeKeys();
+  if(!old) {
+    makeKeys();
+    suggestSoundFont(s.audio_backend);
+  }
   if(!old || s.song_id!==old.song_id || s.pos<old.pos) travel=0;
   else if(s.pos>old.pos) travel=1;
   $('h1').textContent=s.title;
@@ -165,11 +175,16 @@ function render(data) {
   if(s.program!==old?.program) $('#program').innerHTML=icon('piano')+s.program;
   const lampStatus=s.light_status||'';
   const backendLabel=s.light_backend_label||'T88 有线';
-  $('#lamp').dataset.state=/失败|占用/.test(lampStatus)?'error':!s.lights?'off':
+  const failed=/失败|占用|未启动|未找到/.test(lampStatus);
+  const guidance=s.light_backend==='openrgb'?'请检查 OpenRGB 的 SDK 服务器':
+    '其他键盘可在「设置 → 音频与硬件」切换到 OpenRGB';
+  const lampMessage=failed?lampStatus+'。'+guidance+'，也可关闭实体键盘灯继续弹奏。':lampStatus;
+  $('#lamp').dataset.state=failed?'error':!s.lights?'off':
     lampStatus==='灯光同步中'?'syncing':'pending';
-  $('#lamp').title=backendLabel+' · '+lampStatus;
+  $('#lamp').title=backendLabel+' · '+lampMessage;
   $('#light-backend').textContent=backendLabel;
-  $('#connection').textContent=lampStatus;
+  $('#connection').textContent=lampMessage;
+  if(failed && lampStatus!==old?.light_status) notify(lampMessage);
   $('#autoplay').disabled=!s.total;
   $('#free-play').classList.toggle('on',!s.total);
   $('#free-play').setAttribute('aria-pressed',!s.total);
@@ -239,23 +254,31 @@ async function toggleAutoplay() {
   autoStep();
 }
 function press(source,k) {
-  if(!keycaps[k] || sources.has(source) || panel.open) return;
+  const ebony=blackKeys.get(k);
+  if((!ebony && !keycaps[k]) || sources.has(source) || panel.open) return;
   if(autoPlaying) stopAutoplay();
   const first=![...sources.values()].includes(k);
   sources.set(source,k);
-  lastKey=k;
-  if(first) {
-    keycaps[k].classList.add('down');
-    burst(centers[k]);
-    call('key_down',k);
+  if(!first) return;
+  if(ebony) {
+    ebony.classList.add('down');
+    const rect=ebony.getBoundingClientRect();
+    burst(rect.left+rect.width/2);
+    call('pitch_down',k);
+    return;
   }
+  lastKey=k;
+  keycaps[k].classList.add('down');
+  burst(centers[k]);
+  call('key_down',k);
 }
 function release(source) {
   const k=sources.get(source);
   sources.delete(source);
-  if(k && ![...sources.values()].includes(k)) {
-    keycaps[k].classList.remove('down');
-    call('key_up',k);
+  if(k!==undefined && ![...sources.values()].includes(k)) {
+    const ebony=blackKeys.get(k);
+    (ebony||keycaps[k]).classList.remove('down');
+    call(ebony?'pitch_up':'key_up',k);
   }
 }
 function releaseAll() { for(const id of sources.keys()) release(id); }
@@ -279,7 +302,18 @@ function updateKeys(s,old) {
     el.querySelector('small').textContent=s.notes[k]||s.pitches[k];
   }
 }
+function bindKey(b,k) {
+  b.onpointerdown=e=>{
+    if(e.button!==0) return;
+    b.setPointerCapture(e.pointerId);
+    press(e.pointerId,k);
+  };
+  b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>release(e.pointerId);
+  b.onclick=e=>{if(!e.detail){press('assist',k);setTimeout(()=>release('assist'),160)}};
+}
 function makeKeys() {
+  releaseAll();
+  blackKeys.clear();
   const keys=$('#keys');
   keys.replaceChildren();
   keys.className=pianoView?'piano':'qwerty';
@@ -289,21 +323,18 @@ function makeKeys() {
     const row=add(keys,'div','','row');
     for(const [i,k] of [...letters].entries()) {
       const b=keycaps[k]=add(row,'button',k,'key '+(LEFT.has(k)?'left':'right'));
-      if(pianoView && i<25 && [0,1,3,4,5].includes(i%7)) {
-        const ebony=add(row,'span','','ebony');
-        ebony.setAttribute('aria-hidden','true');
+      if(pianoView && state.white_pitches[letters[i+1]]-state.white_pitches[k]===2) {
+        const pitch=state.white_pitches[k]+1;
+        const ebony=add(row,'button','','ebony');
+        ebony.setAttribute('aria-label',state.pitches[k].replace(/^./,'$&♯'));
         ebony.style.left=((i+1)*100/letters.length)+'%';
+        blackKeys.set(pitch,ebony);
+        bindKey(ebony,pitch);
       }
       if(pianoView && i%7===0) add(b,'span','C'+(3+i/7),'octave');
       add(b,'small');
       add(b,'em');
-      b.onpointerdown=e=>{
-        if(e.button!==0) return;
-        b.setPointerCapture(e.pointerId);
-        press(e.pointerId,k);
-      };
-      b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>release(e.pointerId);
-      b.onclick=e=>{if(!e.detail){press('assist',k);setTimeout(()=>release('assist'),160)}};
+      bindKey(b,k);
     }
   }
   resize();
