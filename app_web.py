@@ -17,6 +17,7 @@ import midi_import
 import musicxml_import
 import stats
 import synth
+from text_score import parse_text_score
 import transpose
 from piano import ADVANCED, SONGS, NOTES, Piano
 from stats_dialog import ACHIEVEMENTS
@@ -78,7 +79,9 @@ class WebBridge:
 
     def _load(self, song, melody=None):
         shift = 0
-        if melody is not None:
+        if song["id"] == "paste":
+            steps, delays = song["steps"], song["delays"]
+        elif melody is not None:
             if self._auto:
                 pitches = [n for group in melody.groups for n in group]
                 shift = transpose.best_transpose(pitches)["semitones"]
@@ -93,6 +96,15 @@ class WebBridge:
         self._song, self._steps, self._delays, self._shift = song, steps, delays, shift
         self._a = self._b = None
         self.reset_song()
+
+    @_locked
+    def load_text_score(self, text, title="", bpm=96):
+        steps, delays, _ = parse_text_score(text, bpm)
+        song = dict(id="paste", title=title.strip() or "粘贴乐谱", level="导入",
+                    bpm=bpm, steps=steps, delays=delays)
+        self._songs["paste"] = song
+        self._load(song)
+        return self.get_state()
 
     @_locked
     def select_song(self, song_id):

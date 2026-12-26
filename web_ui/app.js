@@ -269,8 +269,19 @@ $('#import').onclick=async e=>{
   b.disabled=false;
   if(result?.imported) panel.close();
 };
+$('#play-score').onclick=async e=>{
+  const button=e.currentTarget;
+  button.disabled=true;
+  try {
+    const result=await call('load_text_score',$('#score-text').value);
+    if(result?.song_id==='paste') panel.close();
+    else $('#score-text').focus();
+  } finally {
+    button.disabled=false;
+  }
+};
 function library() {
-  const el=$('#library');
+  const el=$('#song-list');
   el.replaceChildren();
   for(const level of ['示范','导入','入门','进阶','经典','内置']) {
     const songs=state.songs.filter(x=>x.level===level);
