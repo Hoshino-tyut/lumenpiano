@@ -106,9 +106,14 @@ footer {position:fixed;inset:auto var(--margin) 0}
 .piano small {display:none}
 .ebony {
   position:absolute;z-index:1;top:0;transform:translateX(-50%);
-  width:2.28%;height:59%;pointer-events:none;border-radius:2px 2px 5px 5px;
+  width:2.28%;height:59%;pointer-events:auto;touch-action:none;border-radius:2px 2px 5px 5px;
+  padding:0;min-height:0;transition:transform .07s,box-shadow .1s;
   background:linear-gradient(90deg,#070912,#242934 10%,#06070d 18% 83%,#161c26 92%,#02040a);
   border:1px solid #01030b;box-shadow:0 6px 6px #0009,2px 3px 8px #0007,inset 0 1px #fff3;
+}
+.ebony.down,.ebony:active {
+  transform:translate(-50%,2px);
+  box-shadow:0 2px 3px #0009,inset 0 0 6px #8dcaff99,0 0 9px #76baff52;
 }
 .ebony::before {
   content:"";position:absolute;inset:1px 9% 8%;border-radius:2px 2px 3px 3px;

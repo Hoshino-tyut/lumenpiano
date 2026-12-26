@@ -17,7 +17,7 @@ def web_ui_dir() -> Path:
 
 def find_default_soundfont() -> Path | None:
     """Respect directory priority, preferring GeneralUser within each directory."""
-    roots = [Path.cwd(), app_root()]
+    roots = [app_root(), Path.cwd()]
     if appdata := os.getenv("APPDATA"):
         roots.append(Path(appdata) / "ShiguangPiano")
     for root in dict.fromkeys(roots):

@@ -32,6 +32,47 @@ class WebBridgeTests(unittest.TestCase):
         self.assertEqual(state["light_backend_label"], "T88 有线")
         self.assertEqual(len(self.bridge.get_stats()["achievements"]), 6)
 
+    def test_soundfont_tip_once_across_launches(self):
+        self.assertTrue(self.bridge.claim_soundfont_tip())
+        reopened = web.WebBridge(audio=self.audio, practice=web.stats.PracticeStats(self.history))
+        self.addCleanup(reopened.close)
+        self.assertFalse(reopened.claim_soundfont_tip())
+
+    def test_direct_pitches_do_not_score(self):
+        b = self.bridge
+        before = b.get_state()
+        self.assertEqual(before["white_pitches"]["A"], 60)
+        for note in (0, 60, 61, 127):
+            with self.subTest(note=note):
+                self.audio.reset_mock()
+                b.pitch_down(note)
+                b.pitch_down(note)
+                self.audio.note_on.assert_called_once_with(note)
+                self.assertEqual(b.get_state(), before)
+                b.pitch_up(note)
+                b.pitch_up(note)
+                self.audio.note_off.assert_called_once_with(note)
+                self.assertEqual(b.get_state(), before)
+
+    def test_invalid_direct_pitches_are_ignored(self):
+        for note in (-1, 128, None, True, 60.5, "61", []):
+            self.bridge.pitch_down(note)
+            self.bridge.pitch_up(note)
+        self.audio.note_on.assert_not_called()
+        self.audio.note_off.assert_not_called()
+
+    def test_direct_pitch_and_letter_share_release(self):
+        b = self.bridge
+        b.pitch_down(60)
+        b.key_down("A")
+        b.pitch_up(60)
+        self.audio.note_off.assert_not_called()
+        b.pitch_down(60)
+        b.key_up("A")
+        self.audio.note_off.assert_not_called()
+        b.pitch_up(60)
+        self.audio.note_off.assert_called_once_with(60)
+
     def test_enter_free_play(self):
         b = self.bridge
         b.set_loop_a()

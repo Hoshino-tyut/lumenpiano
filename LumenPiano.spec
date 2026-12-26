@@ -10,7 +10,7 @@ a = Analysis(
     ["app_web.py"],
     datas=datas,
     hiddenimports=["tinysoundfont", "sounddevice", "mido", "hid", "webview",
-                   "mido.backends.rtmidi", "rtmidi"],
+                   "webview.platforms.edgechromium", "mido.backends.rtmidi", "rtmidi"],
 )
 pyz = PYZ(a.pure)
 exe = EXE(
