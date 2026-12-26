@@ -48,12 +48,15 @@ class CatalogFingeringRhythmWiringTests(unittest.TestCase):
         ]
         self.assertTrue(any(t in {"1", "2", "3", "4", "5"} for t in texts))
 
-    def test_restore_default_lights_disables_lights_cleanly(self):
+    def test_restore_default_lights_enables_ambient_backlight(self):
         app = Piano(self.root)
         self.addCleanup(app.close)
-        app.restore_default_lights()
-        self.assertFalse(app.want_lights)
-        self.assertIsNone(app.lights)
+        app.toggle_ambient_lights()
+        self.assertTrue(app.ambient_lights)
+        self.assertTrue(app.want_lights)
+        self.assertEqual(app.lights.target, ("", "", "", (85, 95, 115)))
+        app.toggle_ambient_lights()
+        self.assertFalse(app.ambient_lights)
 
     def test_rhythm_mode_judges_hits_and_shows_grade(self):
         with tempfile.TemporaryDirectory() as td:

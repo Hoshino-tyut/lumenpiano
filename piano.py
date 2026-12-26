@@ -98,6 +98,7 @@ class Piano:
         self.rhythm_judge=None
         self._rhythm_step_start=perf_counter()
         self.catalog_song=None
+        self.ambient_lights=False
         self.stats=PracticeStats()
         self._reset_session_stats()
         self.send_program()
@@ -387,13 +388,20 @@ class Piano:
         self._reset_rhythm_judge()
         self.draw()
 
+    def toggle_ambient_lights(self):
+        self.ambient_lights=not getattr(self,"ambient_lights",False)
+        if self.ambient_lights and not self.want_lights:
+            self.want_lights=True
+            if not self.lights:
+                self.connect()
+        self.draw()
+
     def restore_default_lights(self):
-        self.want_lights=False
-        if self.lights:
-            self.lights.stop()
-            if hasattr(self.lights,"is_alive") and self.lights.is_alive():
-                self.lights.join(timeout=0.8)
-            self.lights=None
+        self.ambient_lights=True
+        if not self.want_lights:
+            self.want_lights=True
+            if not self.lights:
+                self.connect()
         self.draw()
 
     def wrap_loop(self):
@@ -1003,6 +1011,9 @@ class Piano:
 
     def sync_light(self):
         if self.lights:
+            if getattr(self,"ambient_lights",False):
+                self.lights.target=("", "", "", (85,95,115))
+                return
             upcoming=""
             if getattr(self,"autoplay",False):
                 now=getattr(self,"auto_group","")

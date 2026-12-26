@@ -474,7 +474,7 @@ class Stage:
         else:
             x,title=817,"设置"
             items=[("关闭实体灯" if p.want_lights else "开启实体灯",p.toggle,p.want_lights),
-                   ("恢复默认灯光",p.restore_default_lights,False),
+                   ("日常常亮背光",p.toggle_ambient_lights,getattr(p,"ambient_lights",False)),
                    ("重新连接 T88",p.reconnect,False),
                    ("左右手灯光颜色",lambda:hands.settings(p),False),
                    ("练习模式："+p.HAND_MODES[p.hand_mode],p.cycle_hand_mode,p.hand_mode!="both"),
