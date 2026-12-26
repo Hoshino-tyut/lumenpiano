@@ -441,7 +441,11 @@ backingToggle.onclick=()=>{
   resize();
 };
 $('#close').onclick=()=>panel.close();
-panel.onclick=e=>{if(e.clientX<panel.getBoundingClientRect().left && e.target===panel) panel.close()};
+// The sheet floats, so a click outside its rect on any side (left, right, top, bottom) closes it.
+panel.onclick=e=>{
+  const r=panel.getBoundingClientRect();
+  if(e.target===panel&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)) panel.close();
+};
 $('#import').onclick=async e=>{
   const b=e.currentTarget;
   b.disabled=true;
