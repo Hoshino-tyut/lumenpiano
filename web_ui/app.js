@@ -142,7 +142,6 @@ $('#speed').onclick=()=>{
   const rates=[.5,.75,1,1.25,1.5,2];
   call('set_speed',rates[(rates.indexOf(state.speed)+1)%rates.length]);
 };
-$('#full').onclick=()=>api.fullscreen();
 $('#close').onclick=()=>panel.close();
 panel.onclick=e=>{if(e.clientX<panel.getBoundingClientRect().left && e.target===panel) panel.close()};
 $('#import').onclick=async e=>{
