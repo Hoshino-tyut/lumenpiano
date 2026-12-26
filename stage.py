@@ -549,11 +549,9 @@ class Stage:
                "哨灯占用" if "哨灯" in status else status or "连接中")
         self.device_color="#30e9bc" if ok else RED if "失败" in state else MUTED
         self.device_state=state
-        self.dot(736,23,self.device_color,4)
-        text(751,23,state,14,TEXT,limit=82)
-        self.hit(722,6,116,34,lambda:self.show("settings"))
-        text(897,23,"读取中…" if p.loading else "导入乐谱",14,TEXT,"center")
-        self.hit(846,7,102,32,p.import_midi)
+        self.dot(826,23,self.device_color,4)
+        text(841,23,"读取中…" if p.loading else state,14,TEXT,limit=96)
+        self.hit(812,6,128,34,lambda:self.show("settings"))
         control(954,40,self.menu=="settings")
         text(974,22,"⚙",22,TEXT,"center",face="Segoe UI Symbol")
         self.hit(954,5,40,36,lambda:self.show("settings"))
