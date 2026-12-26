@@ -1,4 +1,5 @@
 """LumenPiano desktop host. Only main() creates a window."""
+import webbrowser
 from collections import Counter
 from functools import wraps
 from pathlib import Path
@@ -30,6 +31,7 @@ KEYS = catalog.KEYS
 PITCH = dict(zip(KEYS, NOTES))
 PROGRAMS = Piano.PROGRAMS
 LIGHT_BACKEND_LABELS = {"t88": "T88 有线", "openrgb": "OpenRGB 通用"}
+AUDIO_TO_MIDI_URL = "https://basicpitch.spotify.com/"
 
 
 def _library():
@@ -611,6 +613,16 @@ class WebBridge:
             self._lights = None
         if not keep_ambient:
             self._ambient = False
+
+    @_locked
+    def open_audio_to_midi(self):
+        try:
+            opened = bool(webbrowser.open(AUDIO_TO_MIDI_URL))
+        except Exception:
+            opened = False
+        if not opened:
+            return dict(self._state(), error=f"无法打开浏览器，请手动访问 {AUDIO_TO_MIDI_URL}")
+        return dict(self._state(), warning="已在浏览器打开 Basic Pitch，导出 .mid 后点击下方导入即可")
 
     @_locked
     def set_light_backend(self, backend):
