@@ -352,8 +352,10 @@ function typing(target) {
   const tag=target?.tagName;
   return tag==='INPUT' || tag==='TEXTAREA' || !!target?.isContentEditable;
 }
+const welcomeBackdrop=$('#welcome-backdrop');
 window.onkeydown=e=>{
-  if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.open) return;
+  if(e.code==='Escape'&&!welcomeBackdrop.hidden){closeWelcome();return}
+  if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.open || !welcomeBackdrop.hidden) return;
   if(e.code==='F11'){e.preventDefault();api.fullscreen()}
   if(typing(e.target)) return;
   if(/^Key[A-Z]$/.test(e.code)) press(e.code,e.code.slice(-1));
@@ -566,3 +568,76 @@ for(const b of all('[data-panel]')) b.onclick=()=>{
   panel.showModal();
   panel.scrollTop=0;
 };
+// 3-step luxury onboarding guide (auto-opens once on first visit).
+const WELCOME_KEY='lumenpiano_onboarded_v1';
+const WELCOME_STEPS=[
+  {
+    title:'用你的键盘，弹响深海蓝眼泪',
+    lead:'不需要额外设备，打开就能直接弹奏；支持钢琴琴键与电脑键盘双视图切换。',
+    items:[
+      ['26 白键 + 12 黑键全覆盖','字母键 Z–M / A–L / Q–P 对应 C3–G6 白键，数字与符号键 1–5 / 6–0 / - = 弹奏核心黑键，也可直接用鼠标点击任意琴键。'],
+      ['自由演奏 & 伴奏台','键盘下方一键切入「自由演奏」，展开「伴奏」即可边弹边开鼓点与和弦垫，不暂停节奏。'],
+      ['随时切换键位视图','在「设置 → 练习」里可在「钢琴琴键 / 电脑键盘」之间自由切换，并支持单双手、跟拍与 A–B 循环。'],
+    ],
+  },
+  {
+    title:'海量乐谱，粘贴或 MP3 都能弹',
+    lead:'除了内置 14+ 分级曲目与《晨光》示范，你喜欢的任何旋律都能轻松带进来。',
+    items:[
+      ['MIDI / MusicXML 严格节奏导入','曲库底部导入 .mid / .musicxml，完整保留原曲多段变速节奏，支持自动移调到白键。'],
+      ['字母谱 / 简谱粘贴即弹','在曲库展开「粘贴字母谱 / 简谱」，直接粘入 AAGGHHG- 或 1 1 5 5 6 6 5 - 立刻开弹。'],
+      ['MP3 / 音频一键转 MIDI','曲库内置 Basic Pitch 入口，把喜欢的 MP3 拖进网页转成 .mid，再导入即可跟弹。'],
+    ],
+  },
+  {
+    title:'三角钢琴音色 & 实体键盘同步灯效',
+    lead:'一步升级演奏质感，让你的桌面机械键盘也跟着旋律亮起来。',
+    items:[
+      ['SoundFont (.sf2) 真实钢琴音色','把免费 .sf2 音色库放进程序旁边的 soundfonts/ 目录，或在「设置 → 音频与硬件」加载，即刻告别系统合成器。'],
+      ['T88 有线 & OpenRGB 通用灯效','在「设置 → 音频与硬件」可切换 T88 有线或 OpenRGB 通用键盘；无灯光设备关掉实体灯照常弹奏。'],
+      ['AI 辅助适配你的专属键盘','其他品牌 RGB 键盘可在设置里点击「适配我的键盘」，一键复制带本机 HID 参数的提示词给你的 AI 助手自动适配。'],
+    ],
+  },
+];
+let welcomeIndex=0;
+function renderWelcome() {
+  const step=WELCOME_STEPS[welcomeIndex];
+  $('#welcome-title').textContent=step.title;
+  $('#welcome-lead').textContent=step.lead;
+  const list=$('#welcome-list');
+  list.replaceChildren();
+  for(const [head,desc] of step.items) {
+    const li=add(list,'li');
+    add(li,'b',head);
+    add(li,'span',desc);
+  }
+  const dots=$('#welcome-dots');
+  dots.replaceChildren();
+  WELCOME_STEPS.forEach((_,i)=>add(dots,'i','',i===welcomeIndex?'active':''));
+  $('#welcome-prev').hidden=welcomeIndex===0;
+  $('#welcome-next').textContent=welcomeIndex===WELCOME_STEPS.length-1?'开始弹奏':'下一步';
+}
+function openWelcome(step=0) {
+  stopAutoplay();
+  releaseAll();
+  if(panel.open) panel.close();
+  welcomeIndex=step;
+  renderWelcome();
+  welcomeBackdrop.hidden=false;
+  $('#welcome-next').focus();
+}
+function closeWelcome() {
+  welcomeBackdrop.hidden=true;
+  try { localStorage.setItem(WELCOME_KEY,'1'); } catch {}
+}
+$('#welcome-skip').onclick=closeWelcome;
+$('#welcome-prev').onclick=()=>{ if(welcomeIndex>0){ welcomeIndex--; renderWelcome(); } };
+$('#welcome-next').onclick=()=>{
+  if(welcomeIndex<WELCOME_STEPS.length-1){ welcomeIndex++; renderWelcome(); }
+  else closeWelcome();
+};
+welcomeBackdrop.onclick=e=>{ if(e.target===welcomeBackdrop) closeWelcome(); };
+$('#open-welcome').onclick=()=>openWelcome(0);
+try {
+  if(!localStorage.getItem(WELCOME_KEY)) setTimeout(()=>openWelcome(0),450);
+} catch {}

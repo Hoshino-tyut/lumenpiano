@@ -89,6 +89,7 @@
       <button data-call="toggle_speed_trainer" role="switch">自动速度爬坡</button>
       <button data-call="toggle_metronome" role="switch">节拍器</button>
       <small>点击键盘下方的「伴奏」即可调整鼓点、和弦垫与和弦弹法，不会暂停节奏。</small>
+      <button id="open-welcome">查看新手引导<span>3 步上手</span></button>
     </div>
     <div class="pane" id="pane-audio" role="tabpanel" aria-labelledby="tab-audio" hidden>
       <h3>音源与输入</h3>
@@ -115,6 +116,24 @@
   <section id="stats"></section>
   <button id="import" data-icon="import">导入乐谱 · MIDI / MusicXML</button>
 </dialog>
+<div id="welcome-backdrop" hidden>
+  <section id="welcome" class="glass" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div class="welcome-top">
+      <span class="welcome-kicker">拾光琴 · LUMENPIANO v1.0</span>
+      <button id="welcome-skip" data-icon="close" title="跳过引导"></button>
+    </div>
+    <h2 id="welcome-title"></h2>
+    <p id="welcome-lead"></p>
+    <ul id="welcome-list"></ul>
+    <div class="welcome-foot">
+      <div id="welcome-dots" aria-hidden="true"></div>
+      <div class="welcome-actions">
+        <button id="welcome-prev">上一步</button>
+        <button id="welcome-next">下一步</button>
+      </div>
+    </div>
+  </section>
+</div>
 <div id="menu" class="glass" role="menu" hidden></div>
 <div id="notice" role="status" hidden></div>
 </body>

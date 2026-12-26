@@ -274,3 +274,41 @@ textarea {resize:vertical;margin:12px 0 6px;padding:10px;font:14px/1.6 Consolas,
   * {transition:none!important}
   .judgement {animation:none;transform:translate(-50%,-120%)}
 }
+/* 3-step luxury onboarding guide modal. */
+#welcome-backdrop {
+  position:fixed;inset:0;z-index:12;display:grid;place-items:center;padding:24px;
+  background:rgba(2,7,17,.58);backdrop-filter:blur(8px);
+  transition:opacity .28s var(--ease)
+}
+#welcome {
+  width:min(520px,92vw);padding:26px 30px 24px;border-radius:24px;
+  background:linear-gradient(165deg,rgba(14,27,46,.92),rgba(5,12,24,.95));
+  border:1px solid rgba(198,232,255,.15);
+  box-shadow:0 32px 90px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.12);
+  transition:transform .34s var(--ease),opacity .28s var(--ease)
+}
+@starting-style {#welcome-backdrop:not([hidden]) {opacity:0}#welcome-backdrop:not([hidden]) #welcome {opacity:0;transform:translateY(14px) scale(.96)}}
+.welcome-top {display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.welcome-kicker {font-size:11.5px;letter-spacing:.18em;color:var(--dim)}
+#welcome-skip {width:32px;height:32px;min-height:32px;padding:0;border-radius:50%;color:var(--dim)}
+#welcome-skip:hover {background:var(--hover);color:var(--ink)}
+#welcome-title {font-size:22px;font-weight:600;letter-spacing:.02em;margin:0 0 8px}
+#welcome-lead {margin:0 0 18px;font-size:13.5px;line-height:1.65;color:var(--dim)}
+#welcome-list {margin:0 0 22px;padding:0;list-style:none;display:grid;gap:10px}
+#welcome-list li {
+  padding:11px 14px;border-radius:14px;
+  background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);
+  font-size:13.5px;line-height:1.55;color:var(--ink)
+}
+#welcome-list li b {display:block;font-weight:600;margin-bottom:2px;color:#dff3ff}
+#welcome-list li span {color:var(--dim);font-size:12.5px}
+.welcome-foot {display:flex;align-items:center;justify-content:space-between;gap:12px}
+#welcome-dots {display:flex;gap:7px}
+#welcome-dots i {width:7px;height:7px;border-radius:999px;background:rgba(255,255,255,.22);transition:width .24s var(--ease),background .24s var(--ease)}
+#welcome-dots i.active {width:22px;background:#dcefff}
+.welcome-actions {display:flex;gap:8px}
+#welcome-prev,#welcome-next {min-height:36px;padding:0 18px;border-radius:999px;font-size:13.5px}
+#welcome-prev {border:1px solid rgba(255,255,255,.1);color:var(--dim)}
+#welcome-prev:hover {background:var(--hover);color:var(--ink)}
+#welcome-next {background:#e8f4ff;color:#061425;font-weight:600}
+#welcome-next:hover {background:#ffffff}
