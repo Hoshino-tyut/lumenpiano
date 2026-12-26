@@ -45,8 +45,11 @@ class Stage:
         self.animation=None
         self.last_song=None
         self.flow=Flow()
+        self.bursts={}
+        self.flash=None
         self.layout=None
         self.notes={}
+        self.active_pos=None
         self.key_styles={}
         self.spark_state=None
         self.progress_state=None
@@ -157,7 +160,7 @@ class Stage:
         self.c.delete("hover")
         index=self.locate()
         self.c.configure(cursor="hand2" if index is not None else "")
-        for i,color in [(index,"#8493a5"),(self.focus,MINT)]:
+        for i,color in [(index,"#6ebcef"),(self.focus,MINT)]:
             if i is not None and i<len(self.regions):
                 x,y,w,h,_=self.regions[i]
                 self.box(x-1,y-1,w+2,h+2,"",9,outline=color,width=2,tags="hover")
@@ -199,7 +202,57 @@ class Stage:
             self.box(x+i*step,y-h/2,width,h,color,width/2)
 
 
+    def reset_motion(self,pos):
+        self.stop_motion()
+        self.clear_response()
+        self.flow.reset(pos)
+
+    def clear_response(self):
+        self.bursts.clear()
+        self.flash=None
+        self.images.remove("response")
+
+    def respond(self,keys,combo):
+        if self.menu:
+            return
+        start=perf_counter()
+        for key in keys:
+            self.bursts[key]=start
+        if combo and combo%10==0:
+            self.flash=start
+
+    def animate_response(self,clock):
+        # Share the waterfall timer. Skip late frames instead of queuing them.
+        for key,start in list(self.bursts.items()):
+            tag="burst"+key
+            frame=int((clock-start)/.016)
+            if frame>=14 or key not in self.keys:
+                self.images.remove(tag)
+                del self.bursts[key]
+                continue
+            items=self.c.find_withtag(tag)
+            if items:
+                item=items[0]
+                image=self.images.photo(fx.bloom,self.tint(key),frame)
+                if self.images.visible[item] is not image:
+                    self.c.itemconfigure(item,image=image)
+                    self.images.visible[item]=image
+            else:
+                self.images.draw(self.keys[key][0],STRIKE-22,fx.bloom,self.tint(key),frame,
+                                 tags=("response",tag))
+        if self.flash is not None:
+            phase=int((clock-self.flash)/.065)
+            if phase>=4:
+                self.flash=None
+                self.images.remove("pulse")
+                self.progress(self.p.practice_keys(self.p.pos))
+            elif not self.c.find_withtag(f"pulse{phase}"):
+                self.images.remove("pulse")
+                self.images.draw(W/2,STRIKE,fx.string_light,W,1-phase/4,
+                                 tags=("response","pulse",f"pulse{phase}"))
+
     def dispose(self):
+        self.clear_response()
         self.stop_motion()
         if self.beat_reset is not None:
             self.c.after_cancel(self.beat_reset)
@@ -238,6 +291,8 @@ class Stage:
             self.p.draw()
 
     def show(self,menu):
+        self.stop_motion()
+        self.clear_response()
         self.reveal()
         self.p.silence()
         self.focus=None
@@ -275,15 +330,15 @@ class Stage:
             self.positions.clear()
             self.key_styles.clear()
             self.spark_state=self.progress_state=None
-            self.images.draw(0,0,fx.backdrop,W,H,STRIKE,anchor="nw")
+            self.images.draw(0,0,fx.backdrop,W,H,STRIKE,bool(p.song),anchor="nw")
             self.keys=self.geometry(p.hard)
             if not self.immersive:
                 self.chrome(now)
-        if not self.immersive or p.show_notation:
-            self.progress(now)
+        self.progress(now)
         self.keyboard(now,rebuild)
         if self.menu:
             self.stop_motion()
+            self.clear_response()
             if rebuild:
                 self.dropdown()
         else:
@@ -293,12 +348,14 @@ class Stage:
     def progress(self,now):
         p=self.p
         combo=getattr(p,"combo",0)
-        signature=(p.pos,p.errors,combo,tuple(sorted(p.held)) if not p.song else None,p.autoplay,p.auto_done,
+        signature=(p.pos,p.errors,combo,self.flash is not None,tuple(sorted(p.held)) if not p.song else None,p.autoplay,p.auto_done,
                    p.auto_pos if p.autoplay and p.show_notation else None)
         if self.progress_state==signature:
             return
         self.progress_state=signature
-        self.c.delete("counter")
+        self.images.remove("counter")
+        if self.immersive and not p.show_notation and self.flash is None:
+            return
         # Item ids grow with creation; display order does not (notes are raised).
         before=max(self.c.find_all(),default=0)
         if p.show_notation:
@@ -307,9 +364,12 @@ class Stage:
                 self.score(groups)
         if not self.immersive:
             self.progress_details(now)
-            if combo>=2 and p.pos<len(p.song):
+        if combo>=2 and p.pos<len(p.song) and (not self.immersive or self.flash is not None):
+            if self.flash is not None:
+                self.images.draw(899,124,fx.badge,tags="response")
+            else:
                 self.box(856,112,86,24,CARD,12)
-                self.text(899,124,f"连击 x{combo}",13,MINT,"center",True)
+            self.text(899,124,f"连击 x{combo}",13,MINT,"center",True)
         for item in self.c.find_all():
             if item>before:
                 self.c.addtag_withtag("counter",item)
@@ -420,22 +480,23 @@ class Stage:
         self.wave(26,23,"#4fc3ff",[9,18,24,14,8],5,3)
         text(59,22,"拾光琴",21,TEXT,"w",True)
         c.create_line(144,14,144,32,fill="#65779e")
-        text(163,22,"♫",20)
+        def control(x,w,selected=False):
+            self.images.draw(x,6,fx.glass,w,34,selected,anchor="nw")
+        control(156,99,self.menu=="library")
+        text(165,22,"♫",18,MINT,face="Segoe UI Symbol")
         text(188,23,"曲库",16)
-        text(229,21,"⌄",16,MUTED)
-        box(437,5,230,36,"#031638",19,outline="#244c82")
+        c.create_line(231,21,235,25,239,21,fill=MUTED,width=2)
+
         for i,name in enumerate(("简单","困难")):
             x=439+i*114
-            if p.hard==bool(i):
-                box(x,6,112,34,"#1148a1",17,outline="#498fff")
-                c.create_line(x+28,40,x+84,40,fill="#72d6ff",width=2)
+            control(x,112,p.hard==bool(i))
             text(x+56,23,name,16,TEXT if i==p.hard else MUTED,"center",True)
             self.hit(x,6,112,34,lambda i=i:p.difficulty(bool(i)))
         self.hit(156,6,99,34,lambda:self.show("library"))
-        box(262,6,36,34,"#154386" if p.autoplay else "#112750",9,outline=MINT if p.autoplay else "#315382")
+        control(262,36,p.autoplay)
         text(280,23,"■" if p.autoplay else "▶",14,TEXT if p.autoplay else MINT,"center",True,face="Segoe UI Symbol")
         self.hit(262,6,36,34,p.toggle_autoplay)
-        box(306,6,116,34,"#112750",9,outline="#315382")
+        control(306,116)
         text(362,23,f"练习 {p.speed:g}×",13,TEXT,"center",True)
         if p.loop_on():
             self.dot(408,23,MINT,4)
@@ -445,16 +506,20 @@ class Stage:
         state=("重连中" if p.restarting else "T88 已连接" if ok else
                "T88 已关闭" if not p.want_lights and "失败" not in status else
                "哨灯占用" if "哨灯" in status else status or "连接中")
-        self.dot(736,23,"#30e9bc" if ok else RED if "失败" in state else MUTED,5)
+        self.device_color="#30e9bc" if ok else RED if "失败" in state else MUTED
+        self.device_state=state
+        control(722,116)
+        self.dot(736,23,self.device_color,4)
         text(751,23,state,14,TEXT,limit=82)
         self.hit(722,6,116,34,lambda:self.show("settings"))
-        box(846,7,102,32,"#061637",10,outline="#9bb5de")
+        control(846,102)
         text(897,23,"读取中…" if p.loading else "导入 MIDI",14,TEXT,"center")
         self.hit(846,7,102,32,p.import_midi)
+        control(954,40,self.menu=="settings")
         text(974,22,"⚙",22,TEXT,"center",face="Segoe UI Symbol")
         self.hit(954,5,40,36,lambda:self.show("settings"))
         # Fullscreen sits at the far right, under the window controls.
-        box(1000,5,94,36,"#0b2148",11,outline="#7fa8e8")
+        control(1000,94)
         text(1060,23,"退出全屏" if p.fullscreen else "全屏",13,TEXT,"center",True)
         f=-1 if p.fullscreen else 1
         for dx in (-1,1):
@@ -554,31 +619,49 @@ class Stage:
                    ("停止演示" if p.autoplay else "自动演示当前曲目",p.toggle_autoplay,p.autoplay)]
             if p.tracks:
                 items.append(("音轨与合练设置",p.choose_track,False))
-            items.append(("退出全屏    F11" if p.fullscreen else "全屏    F11",p.toggle_fullscreen,False))
-            items.append(("重新开始    空格",lambda:p.select(p.index),False))
+            items.append(("退出全屏" if p.fullscreen else "全屏",p.toggle_fullscreen,False))
+            items.append(("重新开始",lambda:p.select(p.index),False))
             items.append(("重启加载最新版",p.restart,False))
-            width,stride=472,33
-            col,pad,size,limit=width//2,20,14,186
+            width,stride=542,33
+            col,pad,size,limit=width//2,20,14,198
             x=W-10-width
             split=104+len(hardware)*stride
-            h=max(54+len(items)*stride,split+5+len(training)*stride)
+            h=410
             sections=[(x,75,"灯光与硬件",hardware),(x,split+26,"练习与报告",training),
                       (x+col,75,"演奏与显示",items)]
-        self.box(x,50,width,h,"#061632",14,outline="#45649a")
+        self.images.draw(x-24,26,fx.menu_surface,width,h,anchor="nw")
+        settings=self.menu=="settings"
         self.text(x+width-25,75,"×",19,TEXT,"center")
         self.hit(x+width-45,58,36,34,self.dismiss)
-        if self.menu=="settings":
+        if settings:
+            self.box(x+12,50+h-41,col-24,30,"#10294a",9)
+            self.dot(x+29,50+h-26,self.device_color,4,tags="device")
+            self.text(x+42,50+h-26,self.device_state,13,MUTED,limit=col-65)
             self.c.create_line(x+col,66,x+col,50+h-16,fill="#244c82")
             self.c.create_line(x+20,split,x+col-20,split,fill="#244c82")
         height=stride-3
         for left,top,title,rows in sections:
-            self.text(left+20,top,title,15,MUTED,"w",True)
+            self.text(left+20,top,title,15,MINT,"w",True)
             y=top+19
             for name,fn,active in rows:
-                if active:
+                right,cy=left+col-20,y+height/2
+                if settings and fn in (p.toggle,p.toggle_ambient_lights,p.toggle_auto_transpose,
+                                       p.toggle_fingering,p.toggle_rhythm_mode,p.toggle_autoplay):
+                    self.images.draw(right-18,cy,fx.switch,active,
+                                     tags=("switch","enabled" if active else "disabled"))
+                elif settings and name=="左右手灯光颜色":
+                    for i,color in enumerate(p.palette):
+                        self.dot(right-26+i*19,cy,color,7,tags="swatch")
+                elif settings and name in ("退出全屏","全屏","重新开始"):
+                    shortcut="空格" if name=="重新开始" else "F11"
+                    self.box(right-37,cy-10,37,20,"#162f52",8,outline="#38567e")
+                    self.text(right-18,cy,shortcut,12,MUTED,"center",True)
+                elif active:
                     self.box(left+10,y,col-20,height,"#154386")
-                    self.dot(left+col-26,y+height/2,MINT)
-                self.text(left+pad,y+height/2,name,size,TEXT,limit=limit)
+                    self.dot(left+col-26,cy,MINT)
+                elif settings:
+                    self.text(right-6,cy,"›",19,"#7194bd","center")
+                self.text(left+pad,cy,name,size,TEXT,limit=limit)
                 self.hit(left+10,y,col-20,height,lambda fn=fn:self.run_action(fn))
                 y+=stride
 
@@ -588,8 +671,9 @@ class Stage:
     def waterfall(self,rebuild=False):
         p,c=self.p,self.c
         if rebuild and p.song:
+            # Canvas clients query guide coordinates. Visible pixels live in backdrop.
             for y in range(STRIKE-PITCH,148,-PITCH):
-                c.create_line(0,y,W,y,fill="#0c204a",tags="beatguide")
+                c.create_line(0,y,W,y,fill="#0c204a",tags="beatguide",state="hidden")
             c.tag_raise("counter")
         value=self.flow.sample(perf_counter())
         pending=value<p.pos and p.pos<len(p.song)
@@ -618,9 +702,10 @@ class Stage:
                 size=next(h for h in (82,74,62,52,44,36,30) if h<=size and h<=y-ceiling)
                 tint=PURPLE if pos==p.pos and k in p.fresh else self.tint(k)
                 style=(size,tint)
-                if self.notes.get(key)!=style:
+                active=pos==p.pos
+                if self.notes.get(key)!=style or active!=(pos==self.active_pos):
                     self.images.remove(tag)
-                    self.images.draw(x,y-size/2,fx.bar,size,tint,False,tags=tag)
+                    self.images.draw(x,y-size/2,fx.bar,size,tint,active,tags=tag)
                     if p.show_note_letters:
                         letter=self.text(x,y-18,k,18,"#ffffff","center",True)
                         c.addtag_withtag(tag,letter)
@@ -628,6 +713,7 @@ class Stage:
                 else:
                     c.move(tag,0,(y-self.positions[key])*c.factor)
                 self.positions[key]=y
+        self.active_pos=p.pos
         for key in self.notes.keys()-wanted:
             self.images.remove(f"n{key[0]}{key[1]}")
             del self.notes[key],self.positions[key]
@@ -641,7 +727,8 @@ class Stage:
                 self.images.draw(self.keys[k][0],STRIKE,fx.spark,tint,tags="sparks")
             for k in now:
                 c.tag_raise(f"n{p.pos}{k}")
-        if pending and self.animation is None:
+        self.animate_response(perf_counter())
+        if (pending or self.bursts or self.flash is not None) and self.animation is None:
             self.animation=c.after(10,self.advance)
 
     def advance(self):
