@@ -41,6 +41,12 @@ let drumStyle='', drumTimer, drumIndex=0, arpIndex=0, polling=false;
 const handNames={both:'双手',left:'只练左手',right:'只练右手'};
 const handPills={both:'双手',left:'左手',right:'右手'};
 const arpModes=[null,'up','down','updown'];
+const LEFT=new Set('QWERTASDFGZXCVB');
+const SPEEDS=[.5,.75,1,1.25,1.5,2];
+// Mirrors piano.Piano.PROGRAMS; the bridge only exposes a one-step cycle.
+const PROGRAMS=['钢琴','电钢琴','八音盒','管风琴','弦乐','吉他'];
+const WORDS={perfect:'完美',good:'很好',miss:'错过'};
+let lastKey=null;
 let targetTime=null;
 let travel=0, lastTime=0;
 function notify(message) {
@@ -61,9 +67,20 @@ function call(method,...args) {
   }).catch(err=>notify(err.message));
   return queue;
 }
+// One label at a time, anchored over the judged key, never over the finish card.
+function judgeKey() {
+  const s=state||{};
+  if(s.wrong) return s.wrong;
+  if(lastKey&&(s.held||[]).includes(lastKey)) return lastKey;
+  return [...(s.current||'')][0]||'';
+}
 function judgement(word) {
-  const el=add(document.body,'div',word[0].toUpperCase()+word.slice(1),'judgement '+word);
+  if(!$('#finish').hidden) return;
+  for(const old of all('.judgement')) old.remove();
+  const el=add(document.body,'div',WORDS[word]||word,'judgement '+word);
   el.style.top=(line-12)+'px';
+  const x=centers[judgeKey()];
+  if(Number.isFinite(x)) el.style.left=x+'px';
   setTimeout(()=>el.remove(),760);
 }
 function startDrums() {
@@ -153,9 +170,12 @@ function render(data) {
   }
   if(s.speed!==old?.speed) $('#speed').innerHTML=icon('speed')+s.speed+'×';
   if(s.program!==old?.program) $('#program').innerHTML=icon('piano')+s.program;
-  $('#lamp').className=s.lights?(s.light_status==='灯光同步中'?'on':'pending'):'';
-  $('#lamp').title='T88 · '+s.light_status;
-  $('#connection').textContent=s.light_status;
+  const lampStatus=s.light_status||'';
+  $('#lamp').dataset.state=/失败|占用/.test(lampStatus)?'error':!s.lights?'off':
+    lampStatus==='灯光同步中'?'syncing':'pending';
+  $('#lamp').title='实体灯 · '+lampStatus;
+  $('#connection').textContent=lampStatus;
+  $('#autoplay').disabled=!s.total;
   for(const b of all('[role=switch]')) b.setAttribute('aria-checked',s[b.dataset.call.slice(7)]);
   if(s.warning && s.warning!==old?.warning) notify(s.warning);
   const tempoChanged=old && old.bpm*old.speed!==s.bpm*s.speed;
@@ -192,7 +212,7 @@ async function autoStep() {
     stopAutoplay();
     return;
   }
-  const group=state.groups[0];
+  const group=state.current||'';
   const sec=(state.delays && state.delays[0])?state.delays[0]:(60/state.bpm);
   const ms=Math.max(60,(sec*1000)/state.speed);
   for(const k of group) {
@@ -224,6 +244,7 @@ function press(source,k) {
   if(autoPlaying) stopAutoplay();
   const first=![...sources.values()].includes(k);
   sources.set(source,k);
+  lastKey=k;
   if(first) {
     keycaps[k].classList.add('down');
     burst(centers[k]);
@@ -243,7 +264,7 @@ function makeKeys() {
   for(const letters of ['QWERTYUIOP','ASDFGHJKL','ZXCVBNM']) {
     const row=add($('#keys'),'div','','row');
     for(const k of letters) {
-      const b=keycaps[k]=add(row,'button',k,'key');
+      const b=keycaps[k]=add(row,'button',k,'key '+(LEFT.has(k)?'left':'right'));
       add(b,'small');
       add(b,'em');
       b.onpointerdown=e=>{
@@ -267,9 +288,75 @@ window.onblur=()=>{stopAutoplay();releaseAll();if(state) call('pause_timing')};
 document.onvisibilitychange=()=>{if(document.hidden) window.onblur()};
 $('#autoplay').onclick=toggleAutoplay;
 for(const b of all('[data-call]')) b.onclick=()=>{if(b.dataset.call==='reset_song')stopAutoplay();call(b.dataset.call)};
-$('#speed').onclick=()=>{
-  const rates=[.5,.75,1,1.25,1.5,2];
-  call('set_speed',rates.find(rate=>rate>state.speed)??rates[0]);
+// Direct pickers: one frosted popover per control instead of blind cycling.
+const menu=$('#menu');
+let menuAnchor=null;
+function closeMenu() {
+  if(!menuAnchor) return;
+  menu.hidden=true;
+  menuAnchor.setAttribute('aria-expanded',false);
+  menuAnchor=null;
+}
+function openMenu(anchor,label,items) {
+  if(menuAnchor===anchor) { closeMenu(); return; }
+  closeMenu();
+  menu.replaceChildren();
+  menu.setAttribute('aria-label',label);
+  let current=null;
+  for(const item of items) {
+    const b=add(menu,'button',item.label);
+    b.setAttribute('role','menuitemradio');
+    b.setAttribute('aria-checked',item.checked);
+    if(item.checked) current=b;
+    b.onclick=()=>{ closeMenu(); item.pick(); };
+    b.onkeydown=e=>{
+      if(e.key!=='ArrowDown'&&e.key!=='ArrowUp') return;
+      e.preventDefault();
+      const list=[...menu.children];
+      list[(list.indexOf(b)+(e.key==='ArrowDown'?1:list.length-1))%list.length].focus();
+    };
+  }
+  menu.hidden=false;
+  const box=anchor.getBoundingClientRect();
+  menu.style.left=Math.max(8,Math.min(innerWidth-menu.offsetWidth-8,box.left))+'px';
+  menu.style.top=Math.max(8,Math.min(innerHeight-menu.offsetHeight-8,box.bottom+8))+'px';
+  menuAnchor=anchor;
+  anchor.setAttribute('aria-expanded',true);
+  (current||menu.firstElementChild)?.focus();
+}
+document.addEventListener('pointerdown',e=>{
+  if(menuAnchor&&!menu.contains(e.target)&&!menuAnchor.contains(e.target)) closeMenu();
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!menuAnchor) return;
+  const anchor=menuAnchor;
+  closeMenu();
+  anchor.focus();
+});
+$('#speed').onclick=()=>openMenu($('#speed'),'速度',SPEEDS.map(rate=>({
+  label:rate+'×',
+  checked:Math.abs((state?.speed??1)-rate)<1e-6,
+  pick:()=>call('set_speed',rate),
+})));
+// The bridge only steps one program at a time, so walk until the name lands.
+async function pickProgram(name) {
+  for(let step=0;step<PROGRAMS.length&&state&&state.program!==name;step++) {
+    const result=await call('cycle_program');
+    if(!result||result.error||result.closed) return;
+  }
+}
+$('#program').onclick=()=>openMenu($('#program'),'音色',PROGRAMS.map(name=>({
+  label:name,
+  checked:state?.program===name,
+  pick:()=>pickProgram(name),
+})));
+// Backing strip: toggles in place, so playing never pauses for a dialog.
+const backingToggle=$('#backing-toggle'), backingPanel=$('#backing');
+backingToggle.onclick=()=>{
+  const open=backingPanel.hidden;
+  backingPanel.hidden=!open;
+  backingToggle.setAttribute('aria-expanded',open);
+  backingToggle.classList.toggle('on',open);
 };
 $('#close').onclick=()=>panel.close();
 panel.onclick=e=>{if(e.clientX<panel.getBoundingClientRect().left && e.target===panel) panel.close()};
