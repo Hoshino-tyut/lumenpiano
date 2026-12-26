@@ -57,6 +57,8 @@ class Stage:
         self.immersive=False
         self.last_activity=perf_counter()
         self.idle_job=self.c.after(400,self.idle_check)
+        self.warm_job=None
+        self.warm_state=None
         self.positions={}
         self.c.bind("<Button-3>",self.dismiss)
         self.focus=None
@@ -226,7 +228,7 @@ class Stage:
         for key,start in list(self.bursts.items()):
             tag="burst"+key
             frame=int((clock-start)/.016)
-            if frame>=14 or key not in self.keys:
+            if frame>=16 or key not in self.keys:
                 self.images.remove(tag)
                 del self.bursts[key]
                 continue
@@ -238,8 +240,8 @@ class Stage:
                     self.c.itemconfigure(item,image=image)
                     self.images.visible[item]=image
             else:
-                self.images.draw(self.keys[key][0],STRIKE-22,fx.bloom,self.tint(key),frame,
-                                 tags=("response",tag))
+                self.images.draw(self.keys[key][0],STRIKE-40,fx.bloom,self.tint(key),frame,
+                                 tags=("response","burst",tag))
         if self.flash is not None:
             phase=int((clock-self.flash)/.065)
             if phase>=4:
@@ -251,7 +253,31 @@ class Stage:
                 self.images.draw(W/2,STRIKE,fx.string_light,W,1-phase/4,
                                  tags=("response","pulse",f"pulse{phase}"))
 
+    def warm_effects(self):
+        # Spread expensive Tk uploads over idle time. Never delay a hit to finish a batch.
+        state=(self.c.factor,self.p.palette,self.p.show_colors)
+        if state==self.warm_state:
+            return
+        self.warm_state=state
+        if self.warm_job is not None:
+            self.c.after_cancel(self.warm_job)
+        colors={self.tint("D"),self.tint("J")}
+        sprites=[(fx.string_light,W,1-i/4) for i in range(4)]
+        sprites.extend((fx.bloom,color,i) for i in range(16) for color in colors)
+        sprites.extend((fx.spotlight,color,i) for i in range(1,9) for color in colors)
+        self.warm_job=self.c.after(18,self.upload_effect,iter(sprites))
+
+    def upload_effect(self,queue):
+        self.warm_job=None
+        sprite=next(queue,None)
+        if sprite:
+            self.images.photo(*sprite)
+            self.warm_job=self.c.after(18,self.upload_effect,queue)
+
     def dispose(self):
+        if self.warm_job is not None:
+            self.c.after_cancel(self.warm_job)
+            self.warm_job=None
         self.clear_response()
         self.stop_motion()
         if self.beat_reset is not None:
@@ -330,8 +356,10 @@ class Stage:
             self.positions.clear()
             self.key_styles.clear()
             self.spark_state=self.progress_state=None
-            self.images.draw(0,0,fx.backdrop,W,H,STRIKE,bool(p.song),anchor="nw")
             self.keys=self.geometry(p.hard)
+            self.warm_effects()
+            lanes=tuple(x for x,_,_,_ in self.keys.values())
+            self.images.draw(0,0,fx.backdrop,W,H,STRIKE,bool(p.song),lanes,anchor="nw")
             if not self.immersive:
                 self.chrome(now)
         self.progress(now)
@@ -366,10 +394,10 @@ class Stage:
             self.progress_details(now)
         if combo>=2 and p.pos<len(p.song) and (not self.immersive or self.flash is not None):
             if self.flash is not None:
-                self.images.draw(899,124,fx.badge,tags="response")
+                self.images.draw(899,124,fx.badge,tags=("response","combo_badge"))
             else:
                 self.box(856,112,86,24,CARD,12)
-            self.text(899,124,f"连击 x{combo}",13,MINT,"center",True)
+            self.text(899,124,f"连击 x{combo}",13,TEXT,"center",True,84)
         for item in self.c.find_all():
             if item>before:
                 self.c.addtag_withtag("counter",item)
@@ -475,13 +503,14 @@ class Stage:
     def chrome(self,now):
         c,p=self.c,self.p
         text,box=self.text,self.box
-        c.create_rectangle(0,0,W,46,fill="#010e29",outline="")
-        c.create_line(0,46,W,46,fill="#183462")
+        self.images.draw(W/2,24,fx.console,W-18,38)
+        self.box(437,7,230,32,"#081934",16)
         self.wave(26,23,"#4fc3ff",[9,18,24,14,8],5,3)
         text(59,22,"拾光琴",21,TEXT,"w",True)
         c.create_line(144,14,144,32,fill="#65779e")
         def control(x,w,selected=False):
-            self.images.draw(x,6,fx.glass,w,34,selected,anchor="nw")
+            if selected:
+                self.images.draw(x+w/2,23,fx.glass,w,30)
         control(156,99,self.menu=="library")
         text(165,22,"♫",18,MINT,face="Segoe UI Symbol")
         text(188,23,"曲库",16)
@@ -496,7 +525,6 @@ class Stage:
         control(262,36,p.autoplay)
         text(280,23,"■" if p.autoplay else "▶",14,TEXT if p.autoplay else MINT,"center",True,face="Segoe UI Symbol")
         self.hit(262,6,36,34,p.toggle_autoplay)
-        control(306,116)
         text(362,23,f"练习 {p.speed:g}×",13,TEXT,"center",True)
         if p.loop_on():
             self.dot(408,23,MINT,4)
@@ -508,18 +536,15 @@ class Stage:
                "哨灯占用" if "哨灯" in status else status or "连接中")
         self.device_color="#30e9bc" if ok else RED if "失败" in state else MUTED
         self.device_state=state
-        control(722,116)
         self.dot(736,23,self.device_color,4)
         text(751,23,state,14,TEXT,limit=82)
         self.hit(722,6,116,34,lambda:self.show("settings"))
-        control(846,102)
         text(897,23,"读取中…" if p.loading else "导入 MIDI",14,TEXT,"center")
         self.hit(846,7,102,32,p.import_midi)
         control(954,40,self.menu=="settings")
         text(974,22,"⚙",22,TEXT,"center",face="Segoe UI Symbol")
         self.hit(954,5,40,36,lambda:self.show("settings"))
         # Fullscreen sits at the far right, under the window controls.
-        control(1000,94)
         text(1060,23,"退出全屏" if p.fullscreen else "全屏",13,TEXT,"center",True)
         f=-1 if p.fullscreen else 1
         for dx in (-1,1):
@@ -546,33 +571,34 @@ class Stage:
             text(28,155,"自动演示中 · 按任意琴键停止",14,MINT)
         elif not p.audio:
             text(28,155,"音源不可用",14,RED)
-        c.create_line(0,639,W,639,fill="#18325b")
+        self.images.draw(W/2,665,fx.console,W-28,36)
+        for x in (204,446,648,961):
+            c.create_line(x,658,x,672,fill="#355577")
         for i,title in enumerate(("左手","右手")):
             self.dot(36+91*i,665,p.palette[i],6)
             text(51+91*i,665,title,15)
         self.hit(22,647,180,36,lambda:hands.settings(p))
-        box(218,648,132,34,"#112750",8,outline="#315382")
         text(284,665,"音色  "+p.program_name(),14,TEXT,"center",True,limit=120)
         self.hit(218,648,132,34,p.cycle_program)
         on=p.sustain_on()
-        box(360,648,72,34,"#154386" if on else "#112750",8,outline=MINT if on else "#315382")
+        if on:
+            self.images.draw(396,665,fx.glass,72,28)
         text(396,665,"延音",14,TEXT if on else MUTED,"center",True)
         self.hit(360,648,72,34,p.toggle_sustain)
         beat_on=p.metronome
-        box(660,648,96,34,"#154386" if beat_on else "#112750",8,outline=MINT if beat_on else "#315382")
+        if beat_on:
+            self.images.draw(708,665,fx.glass,96,28)
         self.dot(674,665,"#53ddff" if beat_on else "#315382",4,tags="beatdot")
         text(712,665,"节拍器",14,TEXT if beat_on else MUTED,"center",True)
         self.hit(660,648,96,34,p.toggle_metronome)
-        box(764,648,78,34,"#112750",8,outline="#315382")
         text(803,665,f"{p.bpm} BPM",13,TEXT,"center",True)
         self.hit(764,648,78,34,p.cycle_bpm)
-        box(850,648,96,34,"#112750",8,outline="#315382")
         text(898,665,"预备拍",14,TEXT,"center",True)
         self.hit(850,648,96,34,p.count_in)
         if p.hard:
             text(461,665,"八度",15,MUTED)
             for x,s,d in [(530,"−",-1),(620,"+",1)]:
-                box(x-16,651,32,28,"#112750",7,outline="#315382")
+                box(x-14,652,28,26,"#193458",13)
                 text(x,665,s,18,TEXT,"center")
                 self.hit(x-16,650,32,30,lambda d=d:p.shift(d))
             text(575,665,str(p.octave),17,TEXT,"center")
@@ -622,13 +648,14 @@ class Stage:
             items.append(("退出全屏" if p.fullscreen else "全屏",p.toggle_fullscreen,False))
             items.append(("重新开始",lambda:p.select(p.index),False))
             items.append(("重启加载最新版",p.restart,False))
-            width,stride=542,33
-            col,pad,size,limit=width//2,20,14,198
+            width,stride=594,35
+            col,pad,size,limit=width//2,24,14,208
             x=W-10-width
             split=104+len(hardware)*stride
-            h=410
+            h=418
             sections=[(x,75,"灯光与硬件",hardware),(x,split+26,"练习与报告",training),
                       (x+col,75,"演奏与显示",items)]
+        self.images.draw(0,46,fx.scrim,W,H-46,anchor="nw")
         self.images.draw(x-24,26,fx.menu_surface,width,h,anchor="nw")
         settings=self.menu=="settings"
         self.text(x+width-25,75,"×",19,TEXT,"center")
@@ -641,7 +668,7 @@ class Stage:
             self.c.create_line(x+20,split,x+col-20,split,fill="#244c82")
         height=stride-3
         for left,top,title,rows in sections:
-            self.text(left+20,top,title,15,MINT,"w",True)
+            self.text(left+pad,top,title,15,MINT,"w",True)
             y=top+19
             for name,fn,active in rows:
                 right,cy=left+col-20,y+height/2
@@ -705,7 +732,7 @@ class Stage:
                 active=pos==p.pos
                 if self.notes.get(key)!=style or active!=(pos==self.active_pos):
                     self.images.remove(tag)
-                    self.images.draw(x,y-size/2,fx.bar,size,tint,active,tags=tag)
+                    self.images.draw(x,y-size/2-(fx.TAIL-16)/2,fx.bar,size,tint,active,tags=tag)
                     if p.show_note_letters:
                         letter=self.text(x,y-18,k,18,"#ffffff","center",True)
                         c.addtag_withtag(tag,letter)
@@ -717,17 +744,21 @@ class Stage:
         for key in self.notes.keys()-wanted:
             self.images.remove(f"n{key[0]}{key[1]}")
             del self.notes[key],self.positions[key]
-        now=p.practice_keys(p.pos) if p.pos-value<.08 else ""
-        sparks=now,tuple(sorted(p.fresh))
+        distance=(p.pos-value)*PITCH
+        now=p.practice_keys(p.pos) if distance<=50 else ""
+        level=max(1,8-int(distance*8/50)) if now else 0
+        sparks=now,tuple(sorted(p.fresh)),level
         if self.spark_state!=sparks:
             self.spark_state=sparks
             self.images.remove("sparks")
             for k in now:
                 tint=PURPLE if k in p.fresh else self.tint(k)
-                self.images.draw(self.keys[k][0],STRIKE,fx.spark,tint,tags="sparks")
+                self.images.draw(self.keys[k][0],STRIKE,fx.spotlight,tint,level,tags="sparks")
             for k in now:
                 c.tag_raise(f"n{p.pos}{k}")
         self.animate_response(perf_counter())
+        if self.bursts and self.flash is not None:
+            c.tag_raise("burst")
         if (pending or self.bursts or self.flash is not None) and self.animation is None:
             self.animation=c.after(10,self.advance)
 
@@ -769,7 +800,7 @@ class Stage:
             self.images.remove(tag)
             y+=3 if held else 0
             self.images.draw(x,y,fx.cap,w,h,color,tags=tag)
-            ink="#03132e" if color and min(hands.rgb(color))>182 else TEXT
+            ink="#03132e" if color and hands.contrast(color)!="#ffffff" else TEXT
             items=[]
             if p.show_key_letters:
                 items.append(self.text(x,y-8 if p.hard else y-14,k,27 if p.hard else 33,ink,"center",True))
