@@ -287,12 +287,13 @@ class Stage:
             if rebuild:
                 self.dropdown()
         else:
-            self.waterfall()
+            self.waterfall(rebuild)
         self.highlight()
 
     def progress(self,now):
         p=self.p
-        signature=(p.pos,p.errors,tuple(sorted(p.held)) if not p.song else None,p.autoplay,p.auto_done,
+        combo=getattr(p,"combo",0)
+        signature=(p.pos,p.errors,combo,tuple(sorted(p.held)) if not p.song else None,p.autoplay,p.auto_done,
                    p.auto_pos if p.autoplay and p.show_notation else None)
         if self.progress_state==signature:
             return
@@ -306,6 +307,9 @@ class Stage:
                 self.score(groups)
         if not self.immersive:
             self.progress_details(now)
+            if combo>=2 and p.pos<len(p.song):
+                self.box(856,112,86,24,CARD,12)
+                self.text(899,124,f"连击 x{combo}",13,MINT,"center",True)
         for item in self.c.find_all():
             if item>before:
                 self.c.addtag_withtag("counter",item)
@@ -518,6 +522,7 @@ class Stage:
 
     def dropdown(self):
         p=self.p
+        self.regions.clear()
         if self.menu=="library":
             x,title=145,"曲库"
             items=[(name,lambda i=i:p.select(i),i==p.index) for i,name in enumerate(p.songs)]
@@ -530,47 +535,62 @@ class Stage:
                 items.append((p.before_demo[1],p.restore_import,False))
             items.append(("扩展曲库（14首）",p.open_catalog,p.index==-2))
             items.append(("＋  导入 MIDI",p.import_midi,False))
+            stride=min(41,(H-118)//len(items))
+            width,h=264,61+len(items)*stride
+            sections=[(x,75,title,items)]
+            col,pad,size,limit=width,24,15,203
         else:
-            x,title=817,"设置"
-            items=[("关闭实体灯" if p.want_lights else "开启实体灯",p.toggle,p.want_lights),
+            hardware=[("关闭实体灯" if p.want_lights else "开启实体灯",p.toggle,p.want_lights),
                    ("日常常亮背光",p.toggle_ambient_lights,getattr(p,"ambient_lights",False)),
                    ("重新连接 T88",p.reconnect,False),
-                   ("左右手灯光颜色",lambda:hands.settings(p),False),
-                   ("练习模式："+p.HAND_MODES[p.hand_mode],p.cycle_hand_mode,p.hand_mode!="both"),
-                   ("练习设置（速度/循环）",lambda:practice.settings(p),False),
-                   ("练习报告与弱项",p.open_stats,False),
+                   ("左右手灯光颜色",lambda:hands.settings(p),False)]
+            training=[("练习设置（速度/循环）",lambda:practice.settings(p),False),
+                   ("练习报告与弱项",p.open_stats,False)]
+            items=[("练习模式："+p.HAND_MODES[p.hand_mode],p.cycle_hand_mode,p.hand_mode!="both"),
                    ("MIDI 自动移调（白键适配）",p.toggle_auto_transpose,getattr(p,"auto_transpose",False)),
                    ("指法数字提示（1–5）",p.toggle_fingering,getattr(p,"show_fingering",False)),
-                   ("识谱显示："+p.NOTATION_NAMES[p.show_notation],p.toggle_notation,bool(p.show_notation)),
                    ("节奏闯关模式",p.toggle_rhythm_mode,getattr(p,"rhythm_mode",False)),
+                   ("识谱显示："+p.NOTATION_NAMES[p.show_notation],p.toggle_notation,bool(p.show_notation)),
                    ("停止演示" if p.autoplay else "自动演示当前曲目",p.toggle_autoplay,p.autoplay)]
             if p.tracks:
                 items.append(("音轨与合练设置",p.choose_track,False))
             items.append(("退出全屏    F11" if p.fullscreen else "全屏    F11",p.toggle_fullscreen,False))
             items.append(("重新开始    空格",lambda:p.select(p.index),False))
             items.append(("重启加载最新版",p.restart,False))
-        self.regions.clear()
-        stride=min(41,(H-118)//len(items))
-        h=61+len(items)*stride
-        self.box(x,50,264,h,"#061632",14,outline="#45649a")
-        self.text(x+20,75,title,15,MUTED,"w",True)
-        self.text(x+239,75,"×",19,TEXT,"center")
-        self.hit(x+219,58,36,34,self.dismiss)
-        for i,(name,fn,active) in enumerate(items):
-            y=94+stride*i
-            height=stride-3
-            if active:
-                self.box(x+10,y,244,height,"#154386")
-            self.text(x+24,y+height/2,name,15,TEXT,limit=203)
-            if active:
-                self.dot(x+234,y+height/2,MINT)
-            self.hit(x+10,y,244,height,lambda fn=fn:self.run_action(fn))
+            width,stride=472,33
+            col,pad,size,limit=width//2,20,14,186
+            x=W-10-width
+            split=104+len(hardware)*stride
+            h=max(54+len(items)*stride,split+5+len(training)*stride)
+            sections=[(x,75,"灯光与硬件",hardware),(x,split+26,"练习与报告",training),
+                      (x+col,75,"演奏与显示",items)]
+        self.box(x,50,width,h,"#061632",14,outline="#45649a")
+        self.text(x+width-25,75,"×",19,TEXT,"center")
+        self.hit(x+width-45,58,36,34,self.dismiss)
+        if self.menu=="settings":
+            self.c.create_line(x+col,66,x+col,50+h-16,fill="#244c82")
+            self.c.create_line(x+20,split,x+col-20,split,fill="#244c82")
+        height=stride-3
+        for left,top,title,rows in sections:
+            self.text(left+20,top,title,15,MUTED,"w",True)
+            y=top+19
+            for name,fn,active in rows:
+                if active:
+                    self.box(left+10,y,col-20,height,"#154386")
+                    self.dot(left+col-26,y+height/2,MINT)
+                self.text(left+pad,y+height/2,name,size,TEXT,limit=limit)
+                self.hit(left+10,y,col-20,height,lambda fn=fn:self.run_action(fn))
+                y+=stride
 
     def tint(self,k):
         return self.p.palette[int(k in hands.RIGHT_KEYS)] if self.p.show_colors else NEUTRAL
 
-    def waterfall(self):
+    def waterfall(self,rebuild=False):
         p,c=self.p,self.c
+        if rebuild and p.song:
+            for y in range(STRIKE-PITCH,148,-PITCH):
+                c.create_line(0,y,W,y,fill="#0c204a",tags="beatguide")
+            c.tag_raise("counter")
         value=self.flow.sample(perf_counter())
         pending=value<p.pos and p.pos<len(p.song)
         wanted=set()
