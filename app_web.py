@@ -15,6 +15,7 @@ import hand_colors
 import lights
 import midi_import
 import musicxml_import
+import openrgb_lights
 import runtime_paths
 import stats
 import synth
@@ -27,6 +28,7 @@ ROOT = runtime_paths.app_root()
 KEYS = catalog.KEYS
 PITCH = dict(zip(KEYS, NOTES))
 PROGRAMS = Piano.PROGRAMS
+LIGHT_BACKEND_LABELS = {"t88": "T88 有线", "openrgb": "OpenRGB 通用"}
 
 
 def _library():
@@ -74,6 +76,7 @@ class WebBridge:
             if soundfont_path and audio.backend_name.lower() == "tinysoundfont":
                 self._soundfont = Path(soundfont_path).name
         self._audio = audio
+        self._light_backend = "t88"
         self._lights = None
         self._ambient = self._sustain = self._auto = self._metro = False
         self._fingers = True
@@ -188,6 +191,8 @@ class WebBridge:
                     program=PROGRAMS[self._program][1], sustain=self._sustain,
                     metronome=self._metro, fingering=self._fingers, auto_transpose=self._auto,
                     lights=self._lights is not None, ambient_lights=self._ambient,
+                    light_backend=self._light_backend,
+                    light_backend_label=LIGHT_BACKEND_LABELS[self._light_backend],
                     light_status=self._lights.status if self._lights else "已关闭",
                     warning=self._warning)
 
@@ -547,16 +552,35 @@ class WebBridge:
                                tuple(sorted(self._fresh)), left, right, self._palette)
 
     def _connect(self):
-        self._lights = lights.Lights()
+        self._lights = (lights.Lights() if self._light_backend == "t88"
+                        else openrgb_lights.OpenRgbLights())
         self._sync()
         self._lights.start()
 
-    def _disconnect(self):
+    def _disconnect(self, *, keep_ambient=False):
         if self._lights:
             self._lights.stop()
             self._lights.join(timeout=0.8)
             self._lights = None
-        self._ambient = False
+        if not keep_ambient:
+            self._ambient = False
+
+    @_locked
+    def set_light_backend(self, backend):
+        if not isinstance(backend, str) or backend not in LIGHT_BACKEND_LABELS:
+            raise ValueError("未知灯光后端，请选择 t88 或 openrgb")
+        if backend != self._light_backend:
+            enabled = self._lights is not None
+            if enabled:
+                self._disconnect(keep_ambient=True)
+            self._light_backend = backend
+            if enabled:
+                self._connect()
+        return self._state()
+
+    @_locked
+    def cycle_light_backend(self):
+        return self.set_light_backend("openrgb" if self._light_backend == "t88" else "t88")
 
     @_locked
     def toggle_lights(self):

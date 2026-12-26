@@ -28,6 +28,8 @@ class WebBridgeTests(unittest.TestCase):
         self.assertEqual(len(state["pitches"]), 26)
         self.assertEqual(state["pitches"]["D"], "E4")
         self.assertFalse(state["lights"])
+        self.assertEqual(state["light_backend"], "t88")
+        self.assertEqual(state["light_backend_label"], "T88 有线")
         self.assertEqual(len(self.bridge.get_stats()["achievements"]), 6)
 
     def test_library(self):
@@ -125,6 +127,81 @@ class WebBridgeTests(unittest.TestCase):
         self.assertEqual(led.target[0], "DJ")
         self.assertFalse(b.toggle_lights()["lights"])
         led.join.assert_called_once_with(timeout=0.8)
+
+    @patch("app_web.openrgb_lights.OpenRgbLights")
+    @patch("app_web.lights.Lights")
+    def test_openrgb_selection_and_toggle(self, t88, openrgb):
+        b = self.bridge
+        state = b.set_light_backend("openrgb")
+        self.assertEqual(state["light_backend"], "openrgb")
+        self.assertEqual(state["light_backend_label"], "OpenRGB 通用")
+        self.assertFalse(state["lights"])
+        openrgb.assert_not_called()
+
+        led = openrgb.return_value
+        led.status = "OpenRGB 已连接"
+        state = b.toggle_lights()
+        openrgb.assert_called_once_with()
+        led.start.assert_called_once_with()
+        self.assertTrue(state["lights"])
+        self.assertEqual(state["light_status"], led.status)
+        self.assertEqual(led.target[0], state["current"])
+        state = b.toggle_lights()
+        led.stop.assert_called_once_with()
+        led.join.assert_called_once_with(timeout=0.8)
+        self.assertFalse(state["lights"])
+        self.assertEqual(state["light_status"], "已关闭")
+        self.assertEqual(b.get_state()["light_backend"], "openrgb")
+        self.assertEqual(b.cycle_light_backend()["light_backend"], "t88")
+        t88.assert_not_called()
+
+    @patch("app_web.openrgb_lights.OpenRgbLights")
+    @patch("app_web.lights.Lights")
+    def test_live_backend_switch_preserves_keys_and_ambient(self, t88, openrgb):
+        b = self.bridge
+        first, second = Mock(), Mock()
+        t88.side_effect = [first, second]
+        rgb = openrgb.return_value
+        b.select_song("dawn")
+        b.toggle_lights()
+        first.start.assert_called_once_with()
+        b.key_down("Z")
+        state = b.cycle_light_backend()
+        self.assertTrue(state["lights"])
+        self.assertEqual(state["light_backend"], "openrgb")
+        first.stop.assert_called_once_with()
+        first.join.assert_called_once_with(timeout=0.8)
+        rgb.start.assert_called_once_with()
+        self.assertEqual(rgb.target, first.target)
+        self.assertEqual(rgb.target[:3], ("DJ", "", "Z"))
+
+        b.toggle_ambient_lights()
+        state = b.set_light_backend("t88")
+        rgb.stop.assert_called_once_with()
+        rgb.join.assert_called_once_with(timeout=0.8)
+        second.start.assert_called_once_with()
+        self.assertEqual(state["light_backend_label"], "T88 有线")
+        self.assertTrue(state["lights"])
+        self.assertTrue(state["ambient_lights"])
+        self.assertEqual(second.target, ("", "", "", (85, 95, 115)))
+        b.toggle_ambient_lights()
+        self.assertEqual(second.target, first.target)
+        b.close()
+        second.stop.assert_called_once_with()
+        second.join.assert_called_once_with(timeout=0.8)
+
+    @patch("app_web.openrgb_lights.OpenRgbLights")
+    @patch("app_web.lights.Lights")
+    def test_invalid_or_unchanged_backend_keeps_running_lights(self, t88, openrgb):
+        b = self.bridge
+        before = b.toggle_ambient_lights()
+        for invalid in ("unknown", None, []):
+            with self.subTest(backend=invalid), self.assertRaises(ValueError):
+                b.set_light_backend(invalid)
+        self.assertEqual(b.set_light_backend("t88"), before)
+        t88.assert_called_once_with()
+        t88.return_value.stop.assert_not_called()
+        openrgb.assert_not_called()
 
     @patch("app_web.lights.Lights")
     def test_close_while_playing(self, factory):
