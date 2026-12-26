@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LumenPiano 拾光琴</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+<script defer src="ocean.js"></script>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<header class="glass">
+  <div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.7" stroke-linecap="round"><path d="M4 17v6m7-12v17m7-23v19m7-13v18m7-14v6"/></svg>拾光琴<span>LumenPiano</span></div>
+  <button data-panel="library" data-icon="library">曲库</button>
+  <button id="speed" data-icon="speed" title="切换速度"></button>
+  <button id="program" data-icon="piano" title="切换音色"></button>
+  <button id="lamp" data-call="toggle_lights"><i></i>T88</button>
+  <button data-panel="stats" data-icon="stats" title="统计与成就"></button>
+  <button data-panel="settings" data-icon="settings" title="设置"></button>
+  <button id="full" data-icon="full" title="全屏"></button>
+</header>
+<main>
+  <section>
+    <div class="title"><h1></h1><button data-call="reset_song" data-icon="reset" title="重新练习"></button></div>
+    <div class="progress"><progress value="0" max="1"></progress><span id="count"></span></div>
+  </section>
+  <div class="score"><div>准确率<strong id="accuracy">—</strong></div><div>连击<strong id="combo">0</strong></div></div>
+</main>
+<div id="finish" hidden>演奏完成<button data-call="reset_song" data-icon="reset">再弹一次</button></div>
+<footer>
+  <div id="guide"><span id="target"></span><span id="tempo"></span></div>
+  <div id="keys"></div>
+</footer>
+<dialog class="glass" aria-labelledby="heading">
+  <div class="title"><h2 id="heading"></h2><button id="close" data-icon="close" title="关闭"></button></div>
+  <section id="library"></section>
+  <section id="settings">
+    <button data-call="toggle_lights" role="switch">T88 实体灯</button>
+    <small id="connection"></small>
+    <button data-call="toggle_ambient_lights" role="switch">日常常亮背光</button>
+    <button data-call="toggle_fingering" role="switch">指法数字提示</button>
+    <button data-call="toggle_sustain" role="switch">延音踏板</button>
+    <button data-call="toggle_metronome" role="switch">节拍器</button>
+    <button data-call="toggle_auto_transpose" role="switch">MIDI 自动移调</button>
+    <small>下次导入或重新选曲时生效</small>
+  </section>
+  <section id="stats"></section>
+  <button id="import" data-icon="import">导入乐谱 · MIDI / MusicXML</button>
+</dialog>
+<div id="notice" role="status" hidden></div>
+</body>
+</html>

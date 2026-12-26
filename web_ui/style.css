@@ -1,0 +1,91 @@
+:root {
+  color-scheme: dark;
+  --ink:#eff9ff;
+  --dim:#a1bcd6;
+  --aqua:#72f5ff;
+  --edge:1px solid #b5e7ff26;
+  --gap:clamp(6px,1vh,12px);
+  --kh:clamp(51px,9vh,100px);
+  font:14px "Segoe UI","Microsoft YaHei UI",sans-serif;
+  font-variant-numeric:tabular-nums;
+  color:var(--ink);
+  background:#020814;
+  user-select:none;
+  scrollbar-color:#325375 transparent;
+}
+* {box-sizing:border-box}
+body,h1,h2 {margin:0}
+body {overflow:hidden}
+canvas {position:fixed;inset:0;width:100%;height:100%;background:linear-gradient(#01050e,#04142b 70%,#020814)}
+.glass {backdrop-filter:blur(20px);background:#10203991;border:var(--edge);box-shadow:0 12px 36px #0003,inset 0 1px #fff1}
+header,button,.brand,.title,.progress,.score,#guide,.row,.song,.heat {display:flex;align-items:center}
+header {position:absolute;inset:2.5vh 3vw auto;padding:10px 16px;border-radius:22px;gap:9px}
+.brand {gap:10px;font-size:19px;font-weight:650;letter-spacing:1px;margin:0 1.5vw 0 5px}
+.brand svg {width:32px;color:var(--aqua);filter:drop-shadow(0 0 9px #13baf9aa)}
+.brand span {font-size:15px;letter-spacing:.1px;font-weight:500;color:#b8d0e8}
+button {cursor:pointer;font:inherit;color:inherit;border:1px solid transparent;border-radius:24px;background:transparent;justify-content:center;gap:8px;padding:0 10px;min-height:38px;transition:background .17s,color .17s,transform .14s}
+button:focus-visible {outline:2px solid var(--aqua);outline-offset:2px}
+button svg {width:19px;height:19px;flex:none}
+header button:not([title]),#speed,#program,#finish button {background:#99cfff10;border:var(--edge);padding:0 16px}
+header #lamp {margin-left:auto;background:transparent;border:none;color:var(--dim);padding:0 12px}
+i {width:7px;height:7px;border-radius:50%;background:#7189a0}
+.pending i {background:#ffbf70}
+.on i {background:#5bfad4;box-shadow:0 0 10px #37ffc3}
+button:hover,header button:hover:not(:disabled),#finish button:hover {background:#93d7ff21;color:white}
+button:active {transform:scale(.96)}
+button:disabled {cursor:wait;opacity:.6}
+main {position:absolute;top:calc(6vh + 60px);left:5vw;right:5vw;display:flex;justify-content:space-between;pointer-events:none}
+main button {pointer-events:auto;color:var(--dim)}
+.title {gap:12px}
+h1 {font-size:clamp(24px,2.3vw,40px);max-width:45vw;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;letter-spacing:.04em}
+.progress,.score,#guide,small,.song span,.heat {color:var(--dim);font-size:13px}
+.progress {gap:13px;margin-top:9px}
+progress {width:14vw;height:4px;border:0}
+progress::-webkit-progress-bar {background:#294159;border-radius:5px}
+progress::-webkit-progress-value {background:var(--aqua);border-radius:5px;box-shadow:0 0 9px #15bfff}
+.score {align-items:start;gap:32px;text-align:right}
+strong {display:block;font-size:26px;color:var(--ink);font-weight:550;margin-top:3px}
+footer {position:absolute;bottom:3.8vh;width:min(84%,1260px);left:50%;transform:translateX(-50%)}
+#guide {justify-content:space-between;margin:0 4px 1.6vh;letter-spacing:.04em}
+#target b {color:var(--aqua);font-size:16px;margin-left:10px}
+.row {justify-content:center;gap:var(--gap);margin-top:var(--gap)}
+.key {
+  width:calc((100% - 9 * var(--gap))/10);height:var(--kh);position:relative;touch-action:none;
+  flex-direction:column;gap:1px;padding:0;border-radius:12px;border:1px solid #99cdff40;
+  background:linear-gradient(155deg,#203753db,#0e1d33eb 85%);
+  box-shadow:inset 0 1px #d3edff29,inset 0 -3px 6px #0510247a,0 4px 0 #061122,0 5px 0 #6384a950,0 8px 12px #0008;
+  font-size:clamp(18px,2.7vh,29px);font-weight:600;
+  transition:transform 70ms,box-shadow 120ms;
+}
+.key small {font-size:clamp(11px,1.48vh,15px);font-weight:400}
+.key em {position:absolute;right:7px;top:6px;font:600 11px/17px "Segoe UI";width:17px;border-radius:50%;color:#062334;background:var(--aqua)}
+.key.next,.key.down {background:linear-gradient(155deg,#116a8e,#08354d);border-color:var(--aqua);box-shadow:inset 0 0 18px #12cbff60,0 4px #096584,0 0 24px #00ceff66}
+.next small,.down small {color:#cefaff}
+.key.down {transform:translateY(4px);background:#168ea8;box-shadow:inset 0 2px 10px #003056,0 0 28px #2bebff99}
+.key.wrong {background:#76364a;border-color:#ff99ae;box-shadow:0 0 16px #ff4f8355}
+#finish,#notice {position:fixed;left:50%;top:34%;transform:translate(-50%,-50%);font-size:26px}
+#finish button {margin:16px auto;font-size:15px}
+#notice {font-size:15px;background:#17344f;padding:12px 22px;border-radius:15px;z-index:2;max-width:90%;overflow-wrap:anywhere}
+dialog.glass {margin:0 0 0 auto;width:min(420px,90vw);height:100%;max-height:none;background:#08172cf0;color:inherit;padding:24px 30px 40px;transform:translateX(100%);transition:transform .36s cubic-bezier(.22,1.09,.32,1),display .36s allow-discrete,overlay .36s allow-discrete}
+dialog[open].glass {transform:none}
+@starting-style {dialog[open].glass {transform:translateX(100%)}}
+dialog::backdrop {background:#00081966}
+dialog .title,.song,#settings button {justify-content:space-between}
+dialog .title {margin-bottom:18px}
+h3 {color:var(--aqua);font-size:14px;margin:24px 0 8px}
+.song,#settings button {min-height:48px;width:100%;border-radius:10px;text-align:left;overflow-wrap:anywhere}
+.song span {white-space:nowrap}
+.song.active,#import {background:#36dcff19;color:var(--aqua)}
+#settings button::after {content:"";width:36px;height:21px;border-radius:20px;background:radial-gradient(circle at 10px,white 7px,transparent 8px),#415573}
+#settings [aria-checked=true]::after {background:radial-gradient(circle at 26px,white 7px,transparent 8px),#078ea8}
+#settings small {display:block;margin:0 10px 12px}
+#import {width:100%;margin-top:24px;padding:12px;border:var(--edge)}
+.badges {display:grid;grid-template-columns:repeat(3,1fr);gap:18px 6px;text-align:center;font-size:13px;color:var(--dim)}
+.badges svg {display:block;margin:0 auto 6px;width:46px;height:46px;padding:10px;border-radius:50%;background:#6b94ba22}
+.earned {color:var(--aqua);filter:drop-shadow(0 0 6px #27d9ff66)}
+.heat {gap:12px;margin:12px 0}
+.heat progress {flex:1}
+.heat progress::-webkit-progress-value {background:#ffac83;box-shadow:none}
+[hidden] {display:none!important}
+@media(max-width:1000px) {.brand span {display:none}header {gap:4px;padding:7px}.key em {right:3px;top:3px}}
+@media(max-height:650px) {header {top:10px;padding-block:5px}main {top:72px}.progress {margin-top:2px}footer {bottom:15px}}
