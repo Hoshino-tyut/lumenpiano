@@ -1,8 +1,8 @@
-"""Reusable transparent surfaces for the prism keyboard and note lanes."""
+"""Reusable transparent surfaces for the underwater keyboard and note lanes."""
 from functools import lru_cache
 from random import Random
 from PIL import ImageChops, Image, ImageDraw, ImageFilter, ImageTk
-from pathlib import Path
+from math import sin
 from hand_colors import rgb
 from motion import PITCH
 
@@ -64,157 +64,209 @@ def cap(w,h,color):
 TAIL=40
 
 
-def bar(h,color,active):
-    """The body ends 16 px above the sprite bottom. Keep the tail out of hit geometry."""
-    a=rgb(color)
-    white=(255,255,255)
-    ice=mix(a,white,.72)
-    shade=mix(a,(2,10,48),.66)
-    im=Image.new("RGBA",(76,h+TAIL+16))
-    y=TAIL
-    for x,w,opacity in [(38,15,203 if active else 143),(26,2,145),(50,2,145)]:
-        trail=gradient(w*2,y+8,[(0,a+(0,)),(.62,a+(opacity//3,)),(1,ice+(opacity,))])
-        im.alpha_composite(trail,(x-w,0))
-    halo(im,(22,y-2,54,y+h),7,a+(230 if active else 155,),9)
-    halo(im,(25,y,51,y+h),5,a+(245,),4)
-    # Transverse facets and a narrow luminous spine under the glass.
-    facets=gradient(h,32,[(0,white),(.07,a),(.16,shade),(.29,a),(.5,ice),
-                          (.71,a),(.84,shade),(.93,a),(1,white)])
-    facets=facets.transpose(Image.Transpose.TRANSPOSE)
-    facets.alpha_composite(gradient(32,h,[(0,white+(255,)),(.09,ice+(65,)),
-        (.36,a+(0,)),(max(.39,1-22/h),shade+(210,)),(1,shade+(240,))]))
-    mask=Image.new("L",(32,h))
-    ImageDraw.Draw(mask).rounded_rectangle((0,0,31,h-1),5,fill=255)
-    im.paste(facets,(22,y),mask)
-    d=ImageDraw.Draw(im)
-    d.rounded_rectangle((22,y,53,y+h-1),5,outline=ice)
-    d.line((26,y,49,y),white,2)
-    d.line((26,y+h-2,49,y+h-2),white,2)
-    if h>=44:
-        core=gradient(2,h-26,[(0,white+(70,)),(.22,white+(255,)),(1,white+(0,))])
-        im.alpha_composite(core,(37,y+2))
+@lru_cache(maxsize=96)
+def glow(rx, ry):
+    """Soft elliptical density with no visible edge."""
+    return Image.radial_gradient("L").point(
+        lambda v: 255*max(0,1-v/180)**2
+    ).resize((2*rx+1, 2*ry+1), Image.Resampling.BILINEAR)
+
+
+@lru_cache(maxsize=384)
+def luminous_spot(rx, ry, color, opacity):
+    mask=glow(rx, ry)
+    if opacity!=255:
+        mask=mask.point(lambda v: v*opacity/255)
+    layer=Image.new("RGBA", mask.size, color)
+    layer.putalpha(mask)
+    return layer
+
+
+def light(im, x, y, rx, ry, color, opacity=255):
+    layer=luminous_spot(rx,ry,color,opacity)
+    im.alpha_composite(layer, (round(x)-rx, round(y)-ry))
+
+
+def water_color(color):
+    return mix(rgb(color),(0,235,255),.46)
+
+
+def diffuse(mask,x,y,rx,ry,strength):
+    stamp=glow(rx,ry)
+    mask.paste(strength,(round(x)-rx,round(y)-ry),stamp)
+
+
+@lru_cache(maxsize=24)
+def spectrum(color):
+    # Map optical density to colour, reserving ice white for overlapping filaments.
+    a=water_color(color)
+    stops=[(0,(0,46,141,0)),(.15,(0,98,250,110)),
+           (.43,mix(a,(0,174,255),.42)+(218,)),
+           (.68,a+(250,)),(.86,(139,255,255,255)),(1,(244,255,255,255))]
+    ramp=gradient(1,256,stops)
+    return [list(channel.tobytes()) for channel in ramp.split()]
+
+
+def develop(mask,color,scale):
+    # Scattered light travels farther than the bright suspended cells.
+    wide=mask.filter(ImageFilter.GaussianBlur(11*scale))
+    soft=mask.filter(ImageFilter.GaussianBlur(3.4*scale))
+    fine=mask.filter(ImageFilter.GaussianBlur(.68))
+    density=ImageChops.screen(ImageChops.blend(fine,soft,.25),wide)
+    return Image.merge("RGBA",[density.point(lut) for lut in spectrum(color)])
+
+
+@lru_cache(maxsize=1)
+def turbulence():
+    """A continuous multiscale density field, sampled higher with each exposure."""
+    rng=Random(513)
+    field=Image.new("L",(256,512),128)
+    for pitch,weight in ((24,.86),(10,.58),(4,.39),(2,.18)):
+        noise=Image.new("L",(256//pitch,512//pitch))
+        noise.frombytes(rng.randbytes(noise.width*noise.height))
+        field=Image.blend(field,noise.resize(field.size,Image.Resampling.BICUBIC),weight)
+    return field.point(lambda v: max(0,min(255,(v-86)*3.2)))
+
+
+def current(size,origin,height,width,seed,phase,color,note=False):
+    """Advect a fixed family of wisps and cells together as the column rises."""
+    x,y=origin
+    rng=Random(seed)
+    mask=Image.new("L",size)
+    ribbons=Image.new("L",size)
+    cells=Image.new("RGBA",size)
+    points=ImageDraw.Draw(cells)
+    angle=rng.uniform(0,6.28)
+    count=6 if note else 12
+    for strand in range(count):
+        offset=rng.uniform(-1,1)
+        curl=rng.uniform(0,6.28)
+        reach=rng.uniform(.52,1)
+        def flow(u):
+            spread=width*(.54+.66*u)
+            bend=.46*sin(7*u+angle-phase*4)+.24*sin(15*u+angle+phase*3)
+            roll=.36*sin(10*u+curl+phase*5)+.14*sin(24*u+curl)
+            return (x+spread*(offset+roll+bend)*min(1,u*6+.18),
+                    y-u*height+spread*.21*sin(13*u+curl+phase*4))
+        path=[]
+        for step in range(41):
+            u=reach*step/40
+            px,py=flow(u)
+            path.append((px,py))
+            if step%4==0:
+                radius=rng.randint(4,10) if note else rng.randint(6,16)
+                diffuse(mask,px,py,radius,radius+3,round(rng.randint(120,255)*(1-u*.78)))
+        d=ImageDraw.Draw(ribbons)
+        for k in range(0,40,5):
+            d.line(path[k:k+6],fill=round(rng.randint(60,190)*(1-k/42)),width=1)
+        # Stratify particles by streamline so a cell follows the same eddy every frame.
+        for _ in range(4 if note else 10):
+            u=rng.random()*reach
+            px,py=flow(u)
+            px=round(px+rng.gauss(0,width*.37))
+            py=round(py+rng.gauss(0,4))
+            brightness=rng.randrange(82,256)
+            points.line((px,py,px,py+(brightness>217)),fill=(184,255,255,brightness))
+    top=round(height*.83)+seed%95
+    left=seed%38
+    eddies=turbulence().crop((left,top,left+size[0],top+size[1]))
+    mask=ImageChops.multiply(mask,eddies)
+    mask=ImageChops.screen(mask,ribbons)
+    if note:
+        diffuse(mask,x,y,23,24,255)
+    else:
+        diffuse(mask,x,y-7,32,31,255)
+    im=develop(mask,color,.64 if note else 1)
+    if not note:
+        light(im,x,y-23,37,50,(79,241,255),190)
+    im.alpha_composite(cells)
     return im
 
 
-def spark(color):
-    a=rgb(color)
-    im=Image.new("RGBA",(180,80))
-    for w,h,blur,tint in [(41,7,10,a),(17,4,4,a),(4,12,4,a),(5,4,2,(255,255,255))]:
-        halo(im,(90-w,40-h,90+w,40+h),h,tint+(255,),blur)
-    ImageDraw.Draw(im).ellipse((87,38,93,42),fill="white")
+@lru_cache(maxsize=64)
+def bar(h,color,active):
+    y=TAIL+h-18
+    im=current((76,y+34),(38,y),y-8,12,h+sum(rgb(color)),0,color,True)
+    light(im,38,y,34,30,water_color(color),125 if active else 80)
+    light(im,38,y,22,23,(226,255,255))
+    light(im,38,y,14,14,(248,255,255))
     return im
 
 
 def string_light(w,level=1):
     im=Image.new("RGBA",(w,64))
-    for r,blur,color in [(5,10,(0,131,255,170)),(2,4,(0,203,255,185)),(0,1,(105,247,255,240))]:
-        halo(im,(0,32-r,w,33+r),r,color,blur)
-    draw=ImageDraw.Draw(im)
-    for x in range(w):
-        strength=min(1,x/104,(w-1-x)/104)
-        draw.point((x,32),fill=(208,254,255,int(245*strength)))
+    rng=Random(357)
+    for x in range(0,w,51):
+        light(im,x,32,110,rng.randrange(14,32),(0,139,208),86)
+    for _ in range(w//4):
+        x=rng.randrange(w)
+        y=round(32+rng.gauss(0,3))
+        light(im,x,y,rng.choice((12,24,39)),rng.choice((4,6,8)),
+              (30,217,255),rng.choice((18,36,44)))
+    im=im.filter(ImageFilter.GaussianBlur(1.8))
     im.putalpha(im.getchannel("A").point(lambda v:v*level))
     return im
 
 
 def backdrop(w,h,line,guides=True,lanes=()):
-    sea=(3,9,29)
-    im=gradient(w,h,[(0,sea),(.27,(5,16,48)),(.51,(12,48,100)),
-                     (.59,(6,21,54)),(.93,(3,10,31)),(1,sea)])
-    # Refract the original prism in the wings, leaving clear space for the score.
-    with Image.open(Path(__file__).parent/"assets"/"prism.png") as art:
-        wing=art.convert("RGB").resize((720,352),Image.Resampling.LANCZOS).crop((368,0,720,352))
-    fade=gradient(352,352,[(0,(0,0,0,0)),(.25,(0,0,0,160)),(.51,(0,0,0,175)),(1,(0,0,0,0))])
-    wing=Image.composite(wing,Image.new("RGB",wing.size),fade.getchannel("A"))
-    sky=Image.new("RGB",im.size)
-    # Feather both ends so there is no seam over the keys or song title.
-    sky.paste(wing,(0,119))
-    sky.paste(wing.transpose(Image.Transpose.FLIP_LEFT_RIGHT),(w-wing.width,119))
-    # Soft spectral light along the horizon.
-    for x,tint in [(w//4,(37,40,152)),(3*w//4,(76,21,122))]:
-        haze=Image.radial_gradient("L").resize((w//2,252))
-        glow=Image.new("RGB",haze.size,tint)
-        sky.paste(glow,(x-w//4,line-154),haze.point(lambda v:115*(1-v/255)**2))
-    im=ImageChops.screen(im.convert("RGB"),sky).convert("RGBA")
+    depth=line/h
+    im=gradient(w,h,[(0,(1,5,13)),(depth,(3,18,38)),(1,(1,5,14))])
+    vignette=Image.radial_gradient("L").point(lambda v:150*(v/255)**3).resize((w,h))
+    im.paste((0,2,8,255),(0,0,w,h),vignette)
     rng=Random(31)
-    dust=Image.new("RGBA",(w,line))
-    d=ImageDraw.Draw(dust)
-    for i in range(720):
+    for i in range(w//11):
         x,y=rng.randrange(w),rng.randrange(46,line)
-        light=rng.randrange(38,205)
-        if i%30==0:
-            d.line((x-3,y,x+3,y),fill=(130,206,255,light//2))
-            d.line((x,y-4,x,y+4),fill=(130,206,255,light//2))
-        d.point((x,y),fill=(202,236,255,light))
-    im.alpha_composite(dust)
-    for width,alpha in [(23,12),(9,15),(1,56)]:
-        rail=gradient(width,line,[(0,(92,129,255,0)),(.4,(92,129,255,alpha//4)),
-              (.85,(74,182,255,alpha)),(1,(133,244,255,alpha*3))])
+        light(im,x,y,2,2,(68,205,244),rng.choice((16,28,42,60,80)))
+        if i%9==0:
+            light(im,x,y,6,6,(16,154,225),46)
+    for width,alpha in [(11,5),(1,18)]:
+        rail=gradient(width,line,[(0,(92,129,255,0)),(.4,(92,155,255,alpha//3)),
+              (.85,(74,182,255,alpha)),(1,(133,244,255,alpha*2))])
         for x in lanes:
             im.alpha_composite(rail,(x-width//2,0))
     if guides:
-        guide=gradient(w,5,[(0,(82,176,255,0)),(.5,(133,206,255,34)),(1,(82,176,255,0))])
+        guide=gradient(w,5,[(0,(82,176,255,0)),(.5,(133,206,255,13)),(1,(82,176,255,0))])
         for y in range(line-PITCH,148,-PITCH):
             im.alpha_composite(guide,(0,y-2))
     im.alpha_composite(string_light(w,.86),(0,line-32))
-    reflection=gradient(39,64,[(0,(89,230,255,145)),(1,(50,108,250,0))])
-    falloff=gradient(64,39,[(0,(0,0,0,0)),(.5,(0,0,0,255)),(1,(0,0,0,0))])
-    reflection.putalpha(ImageChops.multiply(reflection.getchannel("A"),
-                        falloff.getchannel("A").transpose(Image.Transpose.TRANSPOSE)))
-    for x in lanes:
-        im.alpha_composite(reflection,(x-19,line+2))
     return im
 
 
 def spotlight(color,level):
-    im=spark(color)
-    a=rgb(color)
-    halo(im,(74,17,106,59),12,a+(205,),10)
+    im=Image.new("RGBA",(180,80))
+    a=water_color(color)
+    light(im,90,40,88,19,a,205)
+    light(im,90,40,42,12,(200,255,255))
     im.putalpha(im.getchannel("A").point(lambda v:v*level/8))
     return im
 
 
-@lru_cache(maxsize=16)
-def rings(frame):
-    """Antialias the expanding wavefronts once, independent of hand colour."""
-    travel=1-(1-frame/16)**2
-    mask=Image.new("L",(648,480))
-    d=ImageDraw.Draw(mask)
-    for r,ratio,light in [(20+80*travel,.25,190),(12+62*travel,.32,255),
-                          (8+39*travel,1,170)]:
-        r*=3
-        d.ellipse((324-r,360-r*ratio,324+r,360+r*ratio),outline=light,width=4)
-    return mask.resize((216,160),Image.Resampling.LANCZOS)
+BLOOM_FRAMES=20
+BLOOM_STEP=.016
+BLOOM_OFFSET=72  # 240 px sprite, surface at y=192
 
 
+def reflection(color,travel):
+    mask=Image.new("L",(216,64))
+    rng=Random(52)
+    for _ in range(44):
+        dx=rng.uniform(-1,1)
+        diffuse(mask,108+dx*(14+66*travel),32+rng.gauss(0,4),
+                rng.randrange(13,32),rng.randrange(5,17),round(255-160*abs(dx)))
+    patch=develop(mask,color,.82)
+    patch.putalpha(patch.getchannel("A").point(lambda v:v*.64))
+    return patch
+
+
+@lru_cache(maxsize=80)
 def bloom(color,frame):
-    """Sixteen exposures over 256 ms, anchored at (108, 120)."""
-    a=rgb(color)
-    white=(255,255,255)
-    t=frame/16
+    t=frame/BLOOM_FRAMES
     travel=1-(1-t)**2
-    im=Image.new("RGBA",(216,160))
-    for w,h,blur,tint in [(54,9,13,a),(13,36,10,a),(32,2,3,white)]:
-        halo(im,(108-w,120-h,108+w,min(133,120+h)),6,tint+(245,),blur)
-    length=round(92*(1-t))
-    for width,tint in [(16,a),(5,mix(a,white,.7)),(2,white)]:
-        beam=gradient(width,length,[(0,tint+(0,)),(1,tint+(255,))])
-        im.alpha_composite(beam,(108-width//2,120-length))
-    wave=Image.new("RGBA",im.size,mix(a,white,.55))
-    wave.putalpha(rings(frame))
-    im.alpha_composite(wave)
-    d=ImageDraw.Draw(im)
-    rng=Random(18)
-    for i in range(34):
-        x=108+rng.uniform(-84,84)*(.14+travel)
-        y=118-rng.uniform(20,112)*travel
-        tint=mix(a,white,rng.random())
-        d.line((x,y,x,y+1+i%3),tint,width=1+i%2)
-        if i%5==0:
-            d.line((x-2,y+2,x+2,y+2),white)
-    d.polygon([(108,98),(111,117),(152,120),(111,123),(108,132),
-               (105,123),(64,120),(105,117)],white)
-    im.putalpha(im.getchannel("A").point(lambda v:v*(1-t*t)**2))
+    im=current((216,240),(108,192),22+154*travel,13+15*travel,
+               18+sum(rgb(color)),t,color)
+    im.alpha_composite(reflection(color,travel),(0,160))
+    light(im,108,189,46,23,(207,255,255))
+    im.putalpha(im.getchannel("A").point(lambda v:v*(1-t**5)**2))
     return im
 
 

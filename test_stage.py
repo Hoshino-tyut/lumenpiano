@@ -52,21 +52,53 @@ class StageTests(unittest.TestCase):
         self.assertEqual(s.bursts["D"],s.bursts["J"])
         self.assertTrue(p.canvas.find_withtag("burstJ"))
         self.assertTrue(p.canvas.find_withtag("pulse"))
-        s.animate_response(s.flash+.27)
+        s.animate_response(s.flash+.321)
         self.assertFalse(s.bursts)
         self.assertFalse(p.canvas.find_withtag("response"))
 
-    def test_glass_core_tail_and_strike_alignment(self):
+    def test_algae_core_tail_and_strike_alignment(self):
         p=self.app
         s=p.stage
         height,color=s.notes[0,"A"]
         bar=surfaces.bar(height,color,True)
         x,y=bar.width//2,surfaces.TAIL
-        self.assertLess(bar.getpixel((x,3))[3],bar.getpixel((x,y-5))[3])
-        self.assertGreater(sum(bar.getpixel((x,y+7))[:3]),
-                           sum(bar.getpixel((x-10,y+7))[:3]))
+        alpha=bar.getchannel("A")
+        self.assertLess(sum(alpha.crop((0,0,76,6)).tobytes()),
+                        sum(alpha.crop((0,y-6,76,y)).tobytes()))
+        center=y+height-18
+        self.assertGreater(min(bar.getpixel((x,center))[:3]),210)
+        self.assertGreater(alpha.getpixel((x,center)),alpha.getpixel((x+22,center)))
+        self.assertLess(bar.getpixel((x+30,center))[3],40)
+        letter=p.canvas.find_withtag("n0A")[1]
+        self.assertEqual(p.canvas.itemcget(letter,"fill"),"#021426")
         item=p.canvas.find_withtag("n0A")[0]
         self.assertAlmostEqual(p.canvas.coords(item)[1]-bar.height/2+y+height,STRIKE)
+
+    def test_fluid_effects_have_no_drawn_outlines(self):
+        with patch.object(surfaces.ImageDraw.ImageDraw,"ellipse",side_effect=AssertionError), \
+             patch.object(surfaces.ImageDraw.ImageDraw,"arc",side_effect=AssertionError):
+            surfaces.bar(62,"#138FFF",False)
+            surfaces.bloom("#138FFF",8)
+            surfaces.string_light(256)
+
+    def test_mist_rises_and_fades(self):
+        def alpha(frame):
+            return surfaces.bloom("#469DFF",frame).getchannel("A")
+        early,mid,late=map(alpha,(0,9,19))
+        # Measure the visible leading edge before dissipation, excluding faint blur.
+        def front(mask):
+            return mask.point(lambda v:255 if v>32 else 0).getbbox()[1]
+        self.assertLess(front(mid),front(early))
+        self.assertLess(front(alpha(13)),front(early)-75)
+        self.assertLess(late.getextrema()[1],15)
+        self.assertGreater(mid.getpixel((108,120)),40)
+
+    def test_no_artwork_in_tank(self):
+        with patch.object(surfaces.Image,"open",side_effect=AssertionError):
+            tank=surfaces.backdrop(1104,690,STRIKE)
+        for channel,target in zip(tank.getpixel((552,0)),(1,5,13)):
+            self.assertAlmostEqual(channel,target,delta=2)
+        self.assertLess(tank.getpixel((0,240))[2],tank.getpixel((552,240))[2])
 
     def test_tracks_follow_staggered_keys(self):
         p=self.app
@@ -101,7 +133,7 @@ class StageTests(unittest.TestCase):
                 self.assertEqual(s.spark_state[-1],level)
                 self.assertEqual(bool(s.c.find_withtag("sparks")),bool(level))
 
-    def test_burst_rings_fade_and_badge_stays_readable(self):
+    def test_diffuse_reflection_spreads_and_badge_stays_readable(self):
         p=self.app
         s=p.stage
         p.combo=9
@@ -112,11 +144,15 @@ class StageTests(unittest.TestCase):
         label=next(i for i in items if p.canvas.type(i)=="text"
                    and p.canvas.itemcget(i,"text").startswith("连击"))
         self.assertLess(items.index(badge),items.index(label))
-        self.assertGreater(surfaces.rings(9).getbbox()[2],surfaces.rings(1).getbbox()[2])
+        def lit_width(travel):
+            alpha=surfaces.reflection("#469DFF",travel).getchannel("A")
+            left,_,right,_=alpha.point(lambda v:255 if v>32 else 0).getbbox()
+            return right-left
+        self.assertGreater(lit_width(.8),lit_width(.1)+35)
         start=s.flash
-        s.animate_response(start+.24)
+        s.animate_response(start+.30)
         self.assertTrue(p.canvas.find_withtag("burstA"))
-        s.animate_response(start+.257)
+        s.animate_response(start+.321)
         self.assertFalse(p.canvas.find_withtag("burstA"))
 
     def test_response_cleanup(self):
@@ -135,8 +171,10 @@ class StageTests(unittest.TestCase):
             self.assertTrue(p.canvas.find_withtag("response"))
             job=s.animation
             self.assertIsNotNone(job)
+            s.beat_flash(True)
+            jobs={job,s.warm_job,s.beat_reset}
             reset()
-            self.assertNotIn(job,self.root.tk.call("after","info"))
+            self.assertFalse(jobs.intersection(self.root.tk.call("after","info")))
             self.assertFalse(s.bursts)
             self.assertFalse(p.canvas.find_withtag("response"))
 
