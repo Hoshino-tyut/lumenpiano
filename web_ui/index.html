@@ -27,7 +27,7 @@
   </section>
   <div class="score"><div>准确率<strong id="accuracy">—</strong></div><div>连击<strong id="combo">0</strong></div></div>
 </main>
-<div id="finish" hidden>演奏完成<button data-call="reset_song" data-icon="reset">再弹一次</button></div>
+<div id="finish" hidden>演奏完成<strong id="grade"></strong><small id="advice"></small><button data-call="reset_song" data-icon="reset">再弹一次</button></div>
 <footer>
   <div id="guide"><span id="target"></span><span id="tempo"></span></div>
   <div id="keys"></div>
@@ -36,12 +36,36 @@
   <div class="title"><h2 id="heading"></h2><button id="close" data-icon="close" title="关闭"></button></div>
   <section id="library"></section>
   <section id="settings">
+    <h3>练习</h3>
+    <button data-call="cycle_hand_mode">练习模式<span id="hand"></span></button>
+    <button data-call="toggle_rhythm_mode" role="switch">节奏闯关</button>
+    <small>切换模式会重新开始。闯关从首键起拍。</small>
+    <div class="strip">
+      <button data-call="set_loop_a">设 A 点</button>
+      <button data-call="set_loop_b">设 B 点</button>
+      <button data-call="clear_loop">清循环</button>
+    </div>
+    <small id="loop"></small>
+    <button data-call="toggle_speed_trainer" role="switch">自动速度爬坡</button>
+    <button data-call="toggle_metronome" role="switch">节拍器</button>
+    <h3>音源与输入</h3>
+    <button data-call="load_soundfont" data-icon="import">加载 SoundFont 音色 (.sf2)</button>
+    <small id="backend"></small>
+    <button data-call="toggle_midi_in" role="switch">USB MIDI 输入</button>
+    <button data-call="toggle_sustain" role="switch">延音踏板</button>
+    <h3>伴奏台</h3>
+    <div class="strip" id="drums" aria-label="鼓点循环">
+      <button data-style="pop">Pop</button><button data-style="rock">Rock</button>
+      <button data-style="waltz">Waltz</button>
+    </div>
+    <small>再次点击停止鼓点 · 速度跟随曲目</small>
+    <div class="strip" id="pads" aria-label="和弦垫"></div>
+    <button id="arp">和弦弹法<span>齐奏</span></button>
+    <h3>灯光与提示</h3>
     <button data-call="toggle_lights" role="switch">T88 实体灯</button>
     <small id="connection"></small>
     <button data-call="toggle_ambient_lights" role="switch">日常常亮背光</button>
     <button data-call="toggle_fingering" role="switch">指法数字提示</button>
-    <button data-call="toggle_sustain" role="switch">延音踏板</button>
-    <button data-call="toggle_metronome" role="switch">节拍器</button>
     <button data-call="toggle_auto_transpose" role="switch">MIDI 自动移调</button>
     <small>下次导入或重新选曲时生效</small>
   </section>

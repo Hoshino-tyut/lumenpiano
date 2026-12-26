@@ -2,10 +2,14 @@
 from collections import Counter
 from functools import wraps
 from pathlib import Path
-from threading import RLock
+from threading import RLock, Timer
 from time import monotonic
 
 import catalog
+import clock
+import freestyle
+import midi_in
+import rhythm
 import fingering
 import hand_colors
 import lights
@@ -45,11 +49,20 @@ def _locked(method):
 
 
 class WebBridge:
-    def __init__(self, *, audio=None, practice=None, picker=None, fullscreen=None):
+    def __init__(self, *, audio=None, practice=None, picker=None, fullscreen=None, sf_picker=None):
         self._fullscreen = fullscreen
         self._lock = RLock()
         self._closed = False
         self._picker = picker
+        self._sf_picker = sf_picker or picker
+        self._soundfont = ""
+        self._timers = set()
+        self._voices = {}
+        self._midi = None
+        self._midi_keys = set()
+        self.hand_mode = "both"
+        self._trainer = self._rhythm = False
+        self._judgement_id = self._round_id = 0
         self._stats = practice or stats.PracticeStats()
         self._audio = audio or synth.create_audio_engine()
         self._lights = None
@@ -78,6 +91,7 @@ class WebBridge:
             steps = [{k: PITCH[k] for k in group} for group in groups]
             delays = catalog.song_delays(song)
         self._song, self._steps, self._delays, self._shift = song, steps, delays, shift
+        self._a = self._b = None
         self.reset_song()
 
     @_locked
@@ -96,30 +110,56 @@ class WebBridge:
 
     @_locked
     def reset_song(self):
+        self._cancel_voices()
+        self._midi_keys.clear()
         self._audio.all_notes_off()
         self._audio.set_sustain(self._sustain)
         self._held.clear()
         self._fresh = set()
         self._wrong = ""
-        self._pos = self._combo = self._best = 0
-        self._hits, self._misses = Counter(), Counter()
-        self._good, self._bad = Counter(), Counter()
-        self._start = None
-        self._warning = ""
+        self._pos = self._a if self._b is not None else 0
+        self._due = self._last = self._grade = None
+        self._recommendation = self._warning = ""
+        self._new_round()
         if self._lights:
             self._lights.clear_animations()
         self._sync()
         return self._state()
 
+    def _new_round(self):
+        self._clock = clock.UnifiedClock(self._song["bpm"], self._speed,
+                                         "rhythm" if self._rhythm else "wait")
+        self._judge = rhythm.RhythmJudge(self._clock.bpm * self._speed)
+        self._combo = self._best = 0
+        self._hits, self._misses = Counter(), Counter()
+        self._good, self._bad = Counter(), Counter()
+        self._start = None
+
     def _current(self):
         return self._steps[self._pos] if self._pos < len(self._steps) else {}
 
     def _state(self):
-        now = "".join(self._current())
+        now = "".join(self._player(self._current()))
+        end = self._b + 1 if self._b is not None else len(self._steps)
+        preview = self._steps[self._pos:min(end, self._pos + 10)]
+        backend = str(self._audio.backend_name).lower()
         return dict(song_id=self._song["id"], title=self._song["title"],
                     bpm=self._song["bpm"], speed=self._speed, shift=self._shift,
                     pos=self._pos, total=len(self._steps), current=now,
-                    upcoming=["".join(step) for step in self._steps[self._pos:self._pos+10]],
+                    upcoming=["".join(self._player(step)) for step in preview],
+                    groups=["".join(step) for step in preview],
+                    audio_backend={"tinysoundfont": "TinySoundFont", "winmm": "WinMM",
+                                   "null": "静音"}.get(backend, backend),
+                    soundfont=self._soundfont, hand_mode=self.hand_mode,
+                    loop_a=self._a, loop_b=self._b, speed_trainer=self._trainer,
+                    rhythm_mode=self._rhythm, last_judgement=self._last,
+                    judgement_id=self._judgement_id, rhythm_grade=self._grade,
+                    round_id=self._round_id, recommendation=self._recommendation,
+                    midi_in=self._midi is not None, midi_keys=list(self._midi_keys),
+                    ticking=bool(preview and (not now or
+                                 self._rhythm and self._due is not None)),
+                    due_in=(self._due - monotonic() if self._rhythm and
+                            self._due is not None else None),
                     delays=self._delays[self._pos:self._pos+10],
                     fingers=fingering.format_fingering(now) if self._fingers else {},
                     notes={k: midi_import.pitch_name(n) for k, n in self._current().items()},
@@ -138,47 +178,220 @@ class WebBridge:
                            for song in self._songs.values()])
 
     def _commit(self):
+        if not (self._hits or self._misses):
+            return
+        self._grade = self._judge.grade()[1] if self._rhythm else None
+        grade = self._grade["grade"] if self._grade else ""
+        self._round_id += 1
+        self._recommendation = ""
         pitches = [p for step in self._steps for p in step.values()]
         self._stats.record_practice(
             self._song["title"], self._hits.total(), self._misses.total(), self._best,
-            key_hits=self._hits, key_misses=self._misses,
+            mode=self._clock.mode, grade=grade, key_hits=self._hits, key_misses=self._misses,
             pitch_hits=self._good, pitch_misses=self._bad,
             duration_s=monotonic()-self._start, bpm=self._song["bpm"]*self._speed,
             white_rate=transpose.score_transpose(pitches, 0)["white_rate"],
             t88_connected=bool(self._lights and self._lights.status == "灯光同步中"))
+        if self._trainer:
+            trainer = clock.SpeedTrainer(self._speed, lower_bound=.25, upper_bound=2)
+            self._speed, self._recommendation = trainer.finish_round(
+                wrong_keys=self._misses.total(), grade=grade or None, mode=self._clock.mode)
+            self._stats.set_recommended_speed(self._song["title"], self._speed)
         try:
             self._stats.save()
         except OSError:
             self._warning = "统计未能写入磁盘，请检查目录权限"
+
+    def _player(self, step):
+        if self.hand_mode == "both":
+            return step
+        zone = hand_colors.LEFT_KEYS if self.hand_mode == "left" else hand_colors.RIGHT_KEYS
+        return {k: n for k, n in step.items() if k in zone}
+
+    @_locked
+    def cycle_hand_mode(self):
+        modes = ("both", "left", "right")
+        self.hand_mode = modes[(modes.index(self.hand_mode) + 1) % len(modes)]
+        return self.reset_song()
+
+    @_locked
+    def toggle_rhythm_mode(self):
+        self._rhythm = not self._rhythm
+        return self.reset_song()
+
+    @_locked
+    def toggle_speed_trainer(self):
+        self._trainer = not self._trainer
+        self._recommendation = ""
+        return self._state()
+
+    @_locked
+    def set_loop_a(self):
+        if self._steps:
+            self._a = min(self._pos, len(self._steps) - 1)
+            self._b = None
+        return self._state()
+
+    @_locked
+    def set_loop_b(self):
+        if not self._steps:
+            return self._state()
+        self._a, self._b = sorted((self._a or 0, min(self._pos, len(self._steps) - 1)))
+        return self.reset_song()
+
+    @_locked
+    def clear_loop(self):
+        self._a = self._b = None
+        return self._state()
+
+    def _duration(self):
+        # Imported delays already include tempo changes. Scale the beat by
+        # the actual length of this step, retaining the clock's playback rate.
+        beats = self._delays[self._pos] * self._clock.bpm / 60
+        return beats * self._clock.step_seconds()
+
+    def _advance(self, now, *, demo=False):
+        duration = self._duration()
+        step = self._current()
+        player = self._player(step)
+        for key, pitch in step.items():
+            if demo or key not in player:
+                self._pulse(pitch, duration * .85)
+        # Keep absolute deadlines across hits so timing errors never accumulate.
+        origin = self._due if self._due is not None and (self._rhythm or not player) else now
+        self._due = None if demo else origin + duration
+        self._fresh.clear()
+        self._pos += 1
+        if self._b is not None and self._pos > self._b:
+            if not demo:
+                self._commit()
+            self._pos = self._a
+            self._new_round()
+        elif self._pos == len(self._steps):
+            if not demo:
+                self._commit()
+            self._due = None
+        self._sync()
+
+    def _judge_key(self, result):
+        self._last = result
+        self._judgement_id += 1
+
+    def _miss(self, key, pitch):
+        if self._start is None:
+            self._start = self._due
+        self._misses[key] += 1
+        self._bad[midi_import.pitch_name(pitch)] += 1
+        self._combo = 0
+
+    def _catch_up(self, now):
+        # Bound work after a suspended window, including one-step loops.
+        for _ in range(32):
+            if not self._current():
+                break
+            player = self._player(self._current())
+            if not player:
+                if self._due is not None and now < self._due:
+                    break
+            elif (not self._rhythm or self._due is None or
+                  now <= self._due + self._clock.good_window):
+                break
+            else:
+                for k, pitch in player.items():
+                    if k not in self._fresh:
+                        self._miss(k, pitch)
+                        self._judge_key(self._judge.record_miss())
+            self._advance(now)
+
+    @_locked
+    def tick(self, paused=False):
+        before = self._pos, self._round_id, self._judgement_id
+        changed = False
+        if self._midi:
+            try:
+                events = self._midi.poll()
+            except RuntimeError:
+                self._stop_midi()
+                self._warning = "MIDI 设备已断开，请重新连接"
+                events = []
+                changed = True
+            for key, pressed in events:
+                if pressed and not paused and key not in self._held:
+                    self._midi_keys.add(key)
+                    self.key_down(key)
+                elif not pressed and key in self._midi_keys:
+                    self.key_up(key)
+                changed = True
+        if not paused:
+            self._catch_up(monotonic())
+        if changed or before != (self._pos, self._round_id, self._judgement_id):
+            return self._state()
+
+    @_locked
+    def pause_timing(self):
+        self._due = None
+        return self._state()
+
+    @_locked
+    def start_demo(self):
+        pos = self._pos
+        self.reset_song()
+        if pos < len(self._steps):
+            self._pos = pos
+            self._sync()
+        return self._state()
+
+    @_locked
+    def stop_demo(self):
+        for pitch in tuple(self._voices):
+            if pitch not in self._held.values():
+                self._audio.note_off(pitch)
+        self._cancel_voices()
+        return self._state()
+
+    @_locked
+    def demo_step(self):
+        if self._current():
+            self._advance(monotonic(), demo=True)
+        return self._state()
 
     @_locked
     def key_down(self, key):
         k = key.upper()
         if k not in PITCH or k in self._held:
             return self._state()
-        step = self._current()
-        pitch = step.get(k, PITCH[k])
+        now = monotonic()
+        self._catch_up(now)
+        step = self._player(self._current())
+        pitch = self._current().get(k, PITCH[k])
         self._audio.note_on(pitch)
         self._held[k] = pitch
         self._wrong = ""
-        if step:
+        if step and k not in self._fresh:
             if self._start is None:
-                self._start = monotonic()
-            if k in step:
+                self._start = now
+            if self._rhythm:
+                if self._due is None:
+                    self._due = now
+                self._judge_key(self._judge.judge_hit(now - self._due)
+                                if k in step else self._judge.record_miss())
+            if k in step and not (self._rhythm and self._last == rhythm.MISS):
                 self._fresh.add(k)
+                if self._rhythm:
+                    self._hits[k] += 1
+                    self._good[midi_import.pitch_name(pitch)] += 1
+                    self._combo = self._judge.combo
+                    self._best = self._judge.max_combo
                 if self._fresh.issuperset(step):
-                    self._hits.update(step.keys())
-                    self._good.update(map(midi_import.pitch_name, step.values()))
-                    self._combo += len(step)
-                    self._best = max(self._combo, self._best)
-                    self._fresh.clear()
-                    self._pos += 1
-                    if self._pos == len(self._steps):
-                        self._commit()
+                    if not self._rhythm:
+                        self._hits.update(step.keys())
+                        self._good.update(map(midi_import.pitch_name, step.values()))
+                        self._combo += len(step)
+                        self._best = max(self._combo, self._best)
+                    self._advance(now)
             else:
-                self._misses[k] += 1
-                self._bad[midi_import.pitch_name(pitch)] += 1
-                self._wrong, self._combo = k, 0
+                self._miss(k, pitch)
+                self._wrong = k
         self._sync()
         if self._lights and not self._ambient and self._wrong:
             self._lights.animate(k, wrong=True)
@@ -187,14 +400,120 @@ class WebBridge:
     @_locked
     def key_up(self, key):
         k = key.upper()
+        self._midi_keys.discard(k)
         pitch = self._held.pop(k, None)
         if pitch is not None:
-            self._audio.note_off(pitch)
-            self._fresh.discard(k)
+            if pitch not in self._voices and pitch not in self._held.values():
+                self._audio.note_off(pitch)
+            if not self._rhythm:
+                self._fresh.discard(k)
             if k == self._wrong:
                 self._wrong = ""
             self._sync()
         return self._state()
+
+    def _later(self, delay, action):
+        def run():
+            with self._lock:
+                if timer in self._timers:
+                    self._timers.remove(timer)
+                    action()
+        timer = Timer(delay, run)
+        timer.daemon = True
+        self._timers.add(timer)
+        timer.start()
+
+    def _cancel_voices(self):
+        for timer in self._timers:
+            timer.cancel()
+        self._timers.clear()
+        self._voices.clear()
+
+    def _pulse(self, pitch, duration):
+        # A previous pad release must never silence a newer or held note.
+        token = object()
+        self._voices[pitch] = token
+        if pitch not in self._held.values():
+            self._audio.note_on(pitch)
+
+        def release():
+            if self._voices.get(pitch) is token:
+                del self._voices[pitch]
+                if pitch not in self._held.values():
+                    self._audio.note_off(pitch)
+        self._later(duration, release)
+
+    @_locked
+    def play_chord(self, name, arp_pattern=None):
+        notes = freestyle.chord_pad(name)
+        beat = 60 / self._song["bpm"] / self._speed
+        if arp_pattern:
+            notes = freestyle.arpeggiate(notes, arp_pattern)
+        for i, pitch in enumerate(notes):
+            if i and arp_pattern:
+                self._later(i * beat / 4, lambda n=pitch: self._pulse(n, beat * .75))
+            else:
+                self._pulse(pitch, beat * .75)
+
+    @_locked
+    def trigger_drum_step(self, style, step_idx):
+        for note, velocity in freestyle.drum_step(style, step_idx):
+            self._audio.drum_hit(note, velocity)
+
+    def _stop_midi(self):
+        listener, self._midi = self._midi, None
+        for k in tuple(self._midi_keys):
+            self.key_up(k)
+        if listener:
+            listener.close()
+
+    @_locked
+    def toggle_midi_in(self):
+        if self._midi:
+            self._stop_midi()
+        else:
+            try:
+                listener = midi_in.MidiInputListener()
+            except (OSError, RuntimeError, ValueError, ImportError):
+                return dict(self._state(), error="无法打开 MIDI 输入，请检查驱动或设备占用")
+            if listener.port is None:
+                listener.close()
+                return dict(self._state(), error="未检测到 USB MIDI 键盘，请连接后重试")
+            self._midi = listener
+            self._warning = ""
+        return self._state()
+
+    def load_soundfont(self, path=None):
+        if path is None and self._sf_picker:
+            path = self._sf_picker()
+        if not path:
+            return self.get_state()
+        with self._lock:
+            if self._closed:
+                return {"closed": True}
+            candidate = None
+            try:
+                if Path(path).suffix.lower() != ".sf2":
+                    raise ValueError("需要 .sf2 文件")
+                candidate = synth.create_audio_engine(soundfont_path=path, prefer_sf2=True)
+                if candidate.backend_name.lower() != "tinysoundfont":
+                    raise RuntimeError("音源回退")
+                candidate.program_change(PROGRAMS[self._program][0])
+                candidate.set_sustain(self._sustain)
+                for pitch in self._held.values():
+                    candidate.note_on(pitch)
+            except Exception:
+                if candidate is not None and candidate is not self._audio:
+                    candidate.close()
+                return dict(self._state(), error="无法加载 SoundFont，已保留原音源。请检查 .sf2 文件和音频设备")
+            self._cancel_voices()
+            previous, self._audio = self._audio, candidate
+            self._soundfont = Path(path).name
+            try:
+                previous.all_notes_off()
+            finally:
+                previous.close()
+            return self._state()
 
     def _sync(self):
         if not self._lights:
@@ -202,7 +521,7 @@ class WebBridge:
         if self._ambient:
             self._lights.target = ("", "", "", (85, 95, 115))
             return
-        now = "".join(self._current() if self._steps else self._held)
+        now = "".join(self._player(self._current()) if self._steps else self._held)
         left, right = hand_colors.split(now)
         self._lights.target = (now, "", self._wrong, (0, 0, 0),
                                tuple(sorted(self._fresh)), left, right, self._palette)
@@ -240,13 +559,20 @@ class WebBridge:
     def set_speed(self, rate):
         if not 0.25 <= float(rate) <= 2:
             raise ValueError("速度范围为 0.25–2 倍")
-        self._speed = float(rate)
+        if self._due is not None:
+            now = monotonic()
+            self._due = now + (self._due - now) * self._speed / float(rate)
+        self._clock.speed = self._speed = float(rate)
         return self._state()
 
     @_locked
     def cycle_program(self):
-        self._program = (self._program + 1) % len(PROGRAMS)
-        self._audio.program_change(PROGRAMS[self._program][0])
+        next_program = (self._program + 1) % len(PROGRAMS)
+        try:
+            self._audio.program_change(PROGRAMS[next_program][0])
+        except (RuntimeError, ValueError):
+            return dict(self._state(), error="当前音源不支持该音色")
+        self._program = next_program
         return self._state()
 
     @_locked
@@ -312,6 +638,8 @@ class WebBridge:
     def close(self):
         self._closed = True
         try:
+            self._cancel_voices()
+            self._stop_midi()
             self._disconnect()
         finally:
             try:
@@ -329,7 +657,12 @@ def main():
             file_types=("乐谱 (*.mid;*.midi;*.musicxml;*.xml;*.mxl)",))
         return paths[0] if paths else None
 
-    bridge = WebBridge(picker=pick, fullscreen=lambda: window.toggle_fullscreen())
+    def pick_sf2():
+        paths = window.create_file_dialog(webview.FileDialog.OPEN,
+                                          file_types=("SoundFont (*.sf2)",))
+        return paths[0] if paths else None
+
+    bridge = WebBridge(picker=pick, sf_picker=pick_sf2, fullscreen=lambda: window.toggle_fullscreen())
     try:
         window = webview.create_window(
             "LumenPiano 拾光琴", (ROOT / "web_ui/index.html").as_uri(),

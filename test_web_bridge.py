@@ -163,3 +163,156 @@ class WebBridgeTests(unittest.TestCase):
         self.pick.return_value.write_bytes(b"bad")
         self.assertIn("error", self.bridge.import_score())
         self.assertEqual(self.bridge.get_state(), before)
+
+    @patch("app_web.synth.create_audio_engine")
+    def test_soundfont_switch_and_fallback(self, factory):
+        b = self.bridge
+        self.audio.backend_name = "winmm"
+        self.assertEqual(b.load_soundfont()["audio_backend"], "WinMM")
+        factory.assert_not_called()
+        b.cycle_program()
+        b.toggle_sustain()
+        b.key_down("A")
+        sf = Mock(spec=web.synth.AudioEngine, backend_name="tinysoundfont")
+        factory.return_value = sf
+        self.pick.return_value = "琴.sf2"
+        state = b.load_soundfont()
+        factory.assert_called_once_with(soundfont_path="琴.sf2", prefer_sf2=True)
+        self.assertEqual(state["audio_backend"], "TinySoundFont")
+        sf.program_change.assert_called_once_with(4)
+        sf.set_sustain.assert_called_once_with(True)
+        sf.note_on.assert_called_once_with(60)
+        self.audio.close.assert_called_once()
+        fallback = Mock(spec=web.synth.AudioEngine, backend_name="winmm")
+        factory.return_value = fallback
+        self.assertIn("error", b.load_soundfont("missing.sf2"))
+        fallback.close.assert_called_once()
+        factory.side_effect = OSError()
+        self.assertIn("error", b.load_soundfont("bad.sf2"))
+        sf.close.assert_not_called()
+        self.assertEqual(b.key_up("A")["soundfont"], "琴.sf2")
+        sf.note_off.assert_called_once_with(60)
+
+    @patch("app_web.monotonic")
+    def test_split_hands_and_timed_accompaniment(self, now):
+        now.return_value = 10.
+        b = self.bridge
+        b.select_song("dawn")
+        self.assertEqual(b.cycle_hand_mode()["current"], "D")
+        self.assertEqual(b.key_down("D")["hits"], 1)
+        self.audio.note_on.assert_called_with(b._steps[0]["J"])
+        b.key_up("D")
+        self.assertEqual(b.cycle_hand_mode()["current"], "J")
+        for k in "JK":
+            b.key_down(k)
+            b.key_up(k)
+        self.assertEqual(b.get_state()["current"], "")
+        now.return_value = 10.49
+        self.assertIsNone(b.tick())
+        now.return_value = 10.5
+        state = b.tick()
+        self.assertEqual((state["current"], state["hits"]), ("L", 2))
+        self.assertEqual(b.cycle_hand_mode()["hand_mode"], "both")
+
+    def test_inclusive_loop_and_trainer_rounds(self):
+        b = self.bridge
+        b.toggle_speed_trainer()
+        b.key_down("A")
+        b.key_up("A")
+        self.assertEqual(b.set_loop_a()["loop_a"], 1)
+        b.key_down("A")
+        b.key_up("A")
+        self.assertEqual(b.set_loop_b()["pos"], 1)
+        for mistakes, rate in [(0, 1.05), (3, .95), (1, .95)]:
+            for k in "Z"*mistakes + "AG":
+                b.key_down(k)
+                s = b.key_up(k)
+            self.assertEqual((s["pos"], s["speed"]), (1, rate))
+            self.assertIn(f"{rate:.2f}x", s["recommendation"])
+            saved = web.stats.PracticeStats(self.history)
+            self.assertEqual(saved.recommended_speed(s["title"]), rate)
+        self.assertIsNone(b.clear_loop()["loop_b"])
+        self.assertEqual(b.reset_song()["pos"], 0)
+
+    @patch("app_web.monotonic")
+    def test_rhythm_variable_delays_and_grade(self, now):
+        b = self.bridge
+        b._load(dict(id="test", title="节奏", notes="ASD", bpm=100))
+        b._delays = [.3, 1.4, .6]
+        b.set_speed(.5)
+        b.toggle_rhythm_mode()
+        for k, t, result in [("A", 5., "perfect"), ("S", 5.72, "good"),
+                             ("D", 8.4, "perfect")]:
+            now.return_value = t
+            self.assertEqual(b.key_down(k)["last_judgement"], result)
+            state = b.key_up(k)
+        grade = state["rhythm_grade"]
+        self.assertEqual((grade["grade"], grade["score"]), ("A", 260))
+        self.assertEqual(state["judgement_id"], 3)
+        self.assertIsNone(b.reset_song()["rhythm_grade"])
+
+    @patch("app_web.monotonic")
+    def test_timeout_and_early_miss(self, now):
+        b = self.bridge
+        b._load(dict(id="test", title="漏拍", notes="ASD", bpm=60))
+        b.toggle_rhythm_mode()
+        now.return_value = 1.
+        b.key_down("A")
+        self.assertEqual(b.key_down("S")["last_judgement"], "miss")
+        now.return_value = 3.2
+        state = b.tick()
+        self.assertEqual(state["misses"], 3)
+        self.assertEqual(state["rhythm_grade"]["grade"], "C")
+        self.assertIsNone(b.tick())
+
+    def test_demo_does_not_score_or_accelerate(self):
+        b = self.bridge
+        b._load(dict(id="test", title="演示", notes="AJ", bpm=60))
+        b.cycle_hand_mode()
+        b.toggle_speed_trainer()
+        b.start_demo()
+        b.demo_step()
+        s = b.demo_step()
+        self.assertEqual((s["hits"], s["speed"], s["pos"]), (0, 1., 2))
+        self.assertFalse(self.history.exists())
+        self.assertEqual(self.audio.note_on.call_count, 2)
+
+    @patch("app_web.Timer")
+    def test_pads_arpeggio_release_and_drums(self, timer):
+        b = self.bridge
+        b.play_chord("C")
+        self.assertEqual([c.args[0] for c in self.audio.note_on.call_args_list],
+                         [60, 64, 67])
+        timer.call_args.args[1]()
+        self.audio.note_off.assert_called_with(67)
+        b.play_chord("Am", "down")
+        self.audio.note_on.assert_called_with(64)
+        last = timer.call_args.args[1]
+        b.reset_song()
+        last()
+        self.assertEqual(self.audio.note_on.call_count, 4)
+        for style in ("pop", "rock", "waltz"):
+            self.audio.drum_hit.reset_mock()
+            b.trigger_drum_step(style, 0)
+            self.assertEqual([c.args for c in self.audio.drum_hit.call_args_list],
+                             web.freestyle.drum_step(style, 0))
+
+    @patch("app_web.midi_in.MidiInputListener")
+    def test_midi_toggle_poll_and_disconnect(self, factory):
+        b = self.bridge
+        listener = factory.return_value
+        listener.port = None
+        self.assertIn("error", b.toggle_midi_in())
+        listener.port = object()
+        self.assertTrue(b.toggle_midi_in()["midi_in"])
+        listener.poll.side_effect = [[("A", True)], [("A", False)], [("G", True)],
+                                     RuntimeError()]
+        self.assertEqual(b.tick()["pos"], 1)
+        self.assertEqual(b.tick()["held"], [])
+        self.audio.note_off.assert_called_with(60)
+        b.tick()
+        self.assertFalse(b.toggle_midi_in()["midi_in"])
+        self.assertFalse(b.get_state()["held"])
+        b.toggle_midi_in()
+        self.assertFalse(b.tick()["midi_in"])
+        self.assertEqual(listener.close.call_count, 3)
