@@ -363,7 +363,7 @@ class Stage:
             self.positions.clear()
             self.key_styles.clear()
             self.spark_state=self.progress_state=None
-            self.keys=self.geometry(p.hard)
+            self.keys=self.geometry(p.hard,p.black_keys)
             if not self.menu:
                 self.warm_effects()
             lanes=tuple(x for x,_,_,_ in self.keys.values())
@@ -503,14 +503,17 @@ class Stage:
         text(552,354,"空格再来一次    ·    Esc 松开所有键",14,MUTED,"center")
 
     @staticmethod
-    def geometry(hard):
+    def geometry(hard,black_keys=""):
         """Centers match the actual hit rectangles, staggered so lanes stay separate."""
         if not hard:
             return {k:(72+i*120,504,111,211) for i,k in enumerate("ASDFGHJKL")}
         result={}
         for row,(keys,offset) in enumerate([("QWERTYUIOP",66),("ASDFGHJKL",120),("ZXCVBNM",203)]):
             for i,k in enumerate(keys):
-                result[k]=(offset+108*i,422+78*row,101,64)
+                y,h=(448+56*row,48) if black_keys else (422+78*row,64)
+                result[k]=(offset+108*i,y,101,h)
+        for i,k in enumerate(black_keys):
+            result[k]=(42+60*i,391,54,48)
         return result
 
     def chrome(self,now):
@@ -666,6 +669,8 @@ class Stage:
                    ("节奏闯关模式",p.toggle_rhythm_mode,getattr(p,"rhythm_mode",False)),
                    ("识谱显示："+p.NOTATION_NAMES[p.show_notation],p.toggle_notation,bool(p.show_notation)),
                    ("停止演示" if p.autoplay else "自动演示当前曲目",p.toggle_autoplay,p.autoplay)]
+            if p.hard:
+                items.append(("精确黑键（导入曲目）",p.toggle_precise_keys,p.precise_keys))
             if p.tracks:
                 items.append(("音轨与合练设置",p.choose_track,False))
             items.append(("退出全屏" if p.fullscreen else "全屏",p.toggle_fullscreen,False))
@@ -696,7 +701,7 @@ class Stage:
             for name,fn,active in rows:
                 right,cy=left+col-20,y+height/2
                 if settings and fn in (p.toggle,p.toggle_ambient_lights,p.toggle_auto_transpose,
-                                       p.toggle_fingering,p.toggle_rhythm_mode,p.toggle_autoplay):
+                                       p.toggle_fingering,p.toggle_rhythm_mode,p.toggle_autoplay,p.toggle_precise_keys):
                     self.images.draw(right-18,cy,fx.switch,active,
                                      tags=("switch","enabled" if active else "disabled"))
                 elif settings and fn in (p.toggle_midi_in,p.toggle_duel_mode):
@@ -718,7 +723,7 @@ class Stage:
                 y+=stride
 
     def tint(self,k):
-        return self.p.palette[int(k in hands.RIGHT_KEYS)] if self.p.show_colors else NEUTRAL
+        return self.p.palette[int(k not in hands.CHROMATIC_LEFT)] if self.p.show_colors else NEUTRAL
 
     def waterfall(self,rebuild=False):
         p,c=self.p,self.c
@@ -798,7 +803,7 @@ class Stage:
         fingers={}
         if getattr(p,"show_fingering",False) and now:
             try:
-                fingers=format_fingering(now)
+                fingers=format_fingering([k for k in now if k.isalpha()])
             except ValueError:
                 fingers={}
         for k,(x,y,w,h) in self.keys.items():

@@ -36,7 +36,8 @@ def pitch_to_key(note, keys=KEYS, notes=NOTES):
 class MidiInputListener:
     """Read MIDI notes and expose events as ``(key, is_pressed)`` pairs."""
 
-    def __init__(self, port_name=None, *, background=True):
+    def __init__(self, port_name=None, *, background=True, mapper=pitch_to_key):
+        self.mapper = mapper
         self.events = queue.SimpleQueue()
         self.port_name = port_name
         if self.port_name is None:
@@ -59,7 +60,7 @@ class MidiInputListener:
                 pressed = False
             else:
                 continue
-            self.events.put((pitch_to_key(message.note), pressed))
+            self.events.put((self.mapper(message.note), pressed))
 
     def _run(self):
         try:

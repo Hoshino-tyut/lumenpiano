@@ -7,6 +7,7 @@ from pathlib import Path
 
 LEFT_KEYS = frozenset("QWERTASDFGZXCVB")
 RIGHT_KEYS = frozenset("YUIOPHJKLNM")
+CHROMATIC_LEFT = LEFT_KEYS.union("12345,./;'")
 DEFAULT = ("#469DFF", "#FF9238")
 CONFIG = Path(os.getenv("APPDATA", Path.home())) / "ShiguangPiano" / "hands.json"
 

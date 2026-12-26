@@ -11,14 +11,14 @@ from pathlib import Path
 import threading
 import queue
 import hand_colors as hands_ui
-from midi_import import load_tracks, preferred, map_keys, pitch_name, chord_steps, merge_tracks, transpose_melody
+from midi_import import load_tracks, preferred, map_keys, pitch_name, chord_steps, chromatic_steps, merge_tracks, transpose_melody
 from stats import PracticeStats
 from stats_dialog import show_stats_dialog
 from transpose import best_transpose
 from catalog_dialog import show_catalog_dialog
 from rhythm import RhythmJudge
 from clock import UnifiedClock, SpeedTrainer, MAX_SPEED
-from duel import DuelSession, COOP
+from duel import DuelSession, COOP, P1, P2
 from freestyle import DrumLoop
 import freestyle_dialog
 import midi_in
@@ -28,6 +28,14 @@ import synth
 HOME = "ASDFGHJKL"
 KEYS = "ZXCVBNM" + HOME + "QWERTYUIOP"
 NOTES = [48 + 12*(i//7) + (0,2,4,5,7,9,11)[i%7] for i in range(len(KEYS))]
+BLACK = dict(zip(",./;'1234567890-=[", sorted(set(range(48, 92)) - set(NOTES))))
+KEYBOARD = {**dict(zip(KEYS, NOTES)), **BLACK}
+LEFT = hands_ui.CHROMATIC_LEFT
+MIDI_KEYS = [next(iter(step)) for step in chromatic_steps(
+    ((n,) for n in range(128)), KEYBOARD)]
+# Windows virtual key codes for the punctuation keys in the Web layout.
+BLACK_CODES = {**{ord(k): k for k in "1234567890"},
+               188: ",", 190: ".", 191: "/", 186: ";", 222: "'", 189: "-", 187: "=", 219: "["}
 ADVANCED = {
     "跨区音阶": KEYS + KEYS[-2::-1],
     "八度跳跃": "ZAK XSL CDQ VFW BGE NHR MJT AKY SLU DQI FWO GEP PEG OWF IQD ULS YKA TJM RHN EGB WFV QDC LSX KAZ",
@@ -115,6 +123,7 @@ class Piano:
         self.show_pitch_names=True
         self.show_colors=True
         self.auto_transpose=False
+        self.precise_keys=False
         self.transpose_semitones=0
         self.show_fingering=False
         self.rhythm_mode=False
@@ -201,6 +210,7 @@ class Piano:
         self.index=i
         self.fresh=set()
         self.voices=None
+        self.black_keys=""
         if i==-1:
             keys=KEYS if self.hard else HOME
             melody=self.tracks[self.track_index][1]
@@ -216,7 +226,12 @@ class Piano:
             self.line=melody
             if self.hard:
                 try:
-                    self.voices=chord_steps(melody.groups,KEYS,NOTES)
+                    if self.precise_keys:
+                        self.voices=chromatic_steps(melody.groups,KEYBOARD)
+                        if any(k in BLACK for step in self.voices for k in step):
+                            self.black_keys="".join(BLACK)
+                    else:
+                        self.voices=chord_steps(melody.groups,KEYS,NOTES)
                 except ValueError as exc:
                     self.hard=False
                     self.songs=SONGS
@@ -317,10 +332,10 @@ class Piano:
         if not hasattr(self,"_key_hits"):
             self._reset_session_stats()
         if self.duel_session is not None:
-            self.duel_session.record_hit(self.duel_session.owner(k))
+            self.duel_session.record_hit(P1 if k in LEFT else P2)
         self._hits+=1
         self._key_hits[k]=self._key_hits.get(k,0)+1
-        if k in KEYS and hasattr(self,"index") and hasattr(self,"octave"):
+        if k in KEYBOARD and hasattr(self,"index") and hasattr(self,"octave"):
             pname=pitch_name(self.pitch(k))
             self._pitch_hits[pname]=self._pitch_hits.get(pname,0)+1
 
@@ -328,9 +343,9 @@ class Piano:
         if not hasattr(self,"_key_misses"):
             self._reset_session_stats()
         if self.duel_session is not None:
-            self.duel_session.record_miss(self.duel_session.owner(k))
+            self.duel_session.record_miss(P1 if k in LEFT else P2)
         self._key_misses[k]=self._key_misses.get(k,0)+1
-        if k in KEYS and hasattr(self,"index") and hasattr(self,"octave"):
+        if k in KEYBOARD and hasattr(self,"index") and hasattr(self,"octave"):
             pname=pitch_name(self.pitch(k))
             self._pitch_misses[pname]=self._pitch_misses.get(pname,0)+1
 
@@ -358,6 +373,13 @@ class Piano:
         if getattr(self,"stats",None) is None:
             self.stats=PracticeStats()
         return show_stats_dialog(self.root,self.stats)
+
+    def toggle_precise_keys(self):
+        self.precise_keys=not self.precise_keys
+        if self.index==-1 and self.hard:
+            self.select(-1)
+        else:
+            self.draw()
 
     def toggle_auto_transpose(self):
         self.auto_transpose=not getattr(self,"auto_transpose",False)
@@ -394,6 +416,7 @@ class Piano:
         self.held.clear()
         self.fresh.clear()
         self.voices=None
+        self.black_keys=""
         self._reset_session_stats()
         if self.stage:
             self.stage.reset_motion(self.pos)
@@ -1037,8 +1060,9 @@ class Piano:
             self.select(self.index,keep_loop=True)
         elif self.hard and e.keycode in (38,40) and e.type==tk.EventType.KeyPress:
             self.shift(1 if e.keycode==38 else -1)
-        elif e.keycode in map(ord,KEYS if self.hard else HOME):
-            k=chr(e.keycode)
+        elif (e.keycode in map(ord,KEYS if self.hard else HOME)
+              or self.black_keys and e.keycode in BLACK_CODES):
+            k=BLACK_CODES.get(e.keycode) or chr(e.keycode)
             if e.type==tk.EventType.KeyPress:
                 if getattr(self,"autoplay",False):
                     self.stop_autoplay()
@@ -1052,7 +1076,7 @@ class Piano:
     def pitch(self,k,pos=None):
         if pos is None:
             pos=self.pos
-        n=NOTES[KEYS.index(k)]
+        n=KEYBOARD[k]
         if self.index==-1 and pos<len(self.song) and k in self.song[pos]:
             n=(self.voices[pos][k] if self.voices is not None else self.line[pos])
         return max(0,min(127,n+12*self.octave))
@@ -1162,7 +1186,7 @@ class Piano:
             if not step:
                 self.schedule_accompaniment()
                 return
-            if k in (hands_ui.RIGHT_KEYS if self.hand_mode=="left" else hands_ui.LEFT_KEYS):
+            if (k in LEFT) != (self.hand_mode=="left"):
                 return
         if k in self.accompaniment_keys:
             self.stop_accompaniment()
@@ -1198,7 +1222,7 @@ class Piano:
                 self.combo=0
                 self.wrong=k
         self.draw()
-        if guided and self.wrong and hasattr(self.lights,"animate"):
+        if guided and self.wrong and k in KEYS and hasattr(self.lights,"animate"):
             self.lights.animate(k,wrong=True)
 
     def up(self,k):
@@ -1234,7 +1258,8 @@ class Piano:
             self.mouse=""
 
     def hands(self,pos):
-        return hands_ui.split(self.song[pos]) if pos<len(self.song) else ("","")
+        keys=self.song[pos] if pos<len(self.song) else ""
+        return "".join(k for k in keys if k in LEFT), "".join(k for k in keys if k not in LEFT)
 
     def sync_light(self):
         if self.lights:
@@ -1248,6 +1273,8 @@ class Piano:
                 now=self.song[self.pos] if self.pos<len(self.song) else ""
             else:
                 now=self.practice_keys(self.pos)
+            now="".join(k for k in now if k in KEYS)
+            wrong=self.wrong if self.wrong in KEYS else ""
             keys=now if self.song else "".join(sorted(getattr(self,"held",())))
             if keys:
                 left,right=hands_ui.split(keys)
@@ -1255,10 +1282,10 @@ class Piano:
                     palette=tuple(map(hands_ui.rgb,getattr(self,"palette",hands_ui.DEFAULT)))
                 else:
                     palette=NEUTRAL_PALETTE
-                self.lights.target=(now,upcoming,self.wrong,(0,0,0),
-                                    tuple(sorted(getattr(self,"fresh",()))),left,right,palette)
+                self.lights.target=(now,upcoming,wrong,(0,0,0),
+                                    tuple(sorted(k for k in getattr(self,"fresh",()) if k in KEYS)),left,right,palette)
             else:
-                self.lights.target=("", "", self.wrong)
+                self.lights.target=("", "", wrong)
 
     def connect(self):
         self.lights=Lights()
@@ -1305,6 +1332,7 @@ class Piano:
                 return
             try:
                 self.midi_listener=midi_in.MidiInputListener(ports[0])
+                self.midi_listener.mapper=lambda n: MIDI_KEYS[n] if self.black_keys else midi_in.pitch_to_key(n)
             except Exception as exc:
                 messagebox.showwarning("无法打开 MIDI 输入",str(exc),parent=self.root)
         self.draw()

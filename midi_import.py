@@ -70,6 +70,27 @@ def merge_tracks(a,b):
                   tempo_map=getattr(a,"tempo_map",None))
 
 
+def chromatic_steps(groups, keyboard):
+    """Keep exact keys first, then prefer the same pitch class in another octave."""
+    keys = sorted(keyboard, key=keyboard.get)
+    by_pitch = {keyboard[k]: k for k in keys}
+    steps = []
+    for group in groups:
+        if len(group) > len(keys):
+            raise ValueError(f"同一拍超过 {len(keys)} 个音，请换轨。")
+        assigned = {by_pitch[n]: n for n in group if n in by_pitch}
+        for n in group:
+            if n in by_pitch:
+                continue
+            def distance(k):
+                delta = abs(keyboard[k] - n)
+                return (delta % 12 != 0, delta)
+            key = min((k for k in keys if k not in assigned), key=distance)
+            assigned[key] = n
+        steps.append({k: assigned[k] for k in keys if k in assigned})
+    return steps
+
+
 def chord_steps(groups,keys,pitches):
     # Reserve exact white keys first, then assign accidentals and octave
     # collisions to the closest unused key without changing sounding pitch.

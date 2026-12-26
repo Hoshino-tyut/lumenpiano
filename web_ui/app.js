@@ -38,22 +38,20 @@ for(const b of all('[data-icon]')) {
 }
 const tour=$('#tour-dialog');
 const panel=$('dialog.glass'), keycaps={}, centers={}, sources=new Map();
-const blackKeys=new Map();
+
 let state, api, queue=Promise.resolve(), messageTimer, beatTimer, beatIndex=0;
 let autoPlaying=false, autoTimer=null, autoHeld=[];
 let drumStyle='', drumTimer, drumIndex=0, arpIndex=0, polling=false;
 const handNames={both:'双手',left:'只练左手',right:'只练右手'};
 const handPills={both:'双手',left:'左手',right:'右手'};
 const arpModes=[null,'up','down','updown'];
-const LEFT=new Set('QWERTASDFGZXCVB');
+const LEFT=new Set("QWERTASDFGZXCVB12345,./;'");
 const SPEEDS=[.5,.75,1,1.25,1.5,2];
-// Number row, C♯4–D♯6. e.code stays layout-independent.
 const BLACK_CODE={
-  Digit1:61,Digit2:63,Digit3:66,Digit4:68,Digit5:70,
-  Digit6:73,Digit7:75,Digit8:78,Digit9:80,Digit0:82,
-  Minus:85,Equal:87,
+  Digit1:'1',Digit2:'2',Digit3:'3',Digit4:'4',Digit5:'5',
+  Digit6:'6',Digit7:'7',Digit8:'8',Digit9:'9',Digit0:'0',
+  Minus:'-',Equal:'=',Comma:',',Period:'.',Slash:'/',Semicolon:';',Quote:"'",BracketLeft:'[',
 };
-const BLACK_LABEL={61:'1',63:'2',66:'3',68:'4',70:'5',73:'6',75:'7',78:'8',80:'9',82:'0',85:'-',87:'='};
 // Mirrors piano.Piano.PROGRAMS; the bridge only exposes a one-step cycle.
 const PROGRAMS=['钢琴','电钢琴','八音盒','管风琴','弦乐','吉他'];
 const WORDS={perfect:'完美',good:'很好',miss:'错过'};
@@ -132,6 +130,37 @@ setInterval(async()=>{
   await call('tick',paused);
   polling=false;
 },16);
+const takes={
+  idle:['record','循环录音'],recording:['finish','结束并循环'],
+  playing:['pause','暂停循环'],paused:['resume','恢复循环']
+};
+const looper=$('#looper');
+let loopStamp,loopTimer;
+function showTime() {
+  const {mode,length,position}=state.looper;
+  const elapsed=position+(performance.now()-loopStamp)/1000;
+  const t=mode==='playing'?elapsed%length:mode==='recording'?elapsed:position;
+  const pad=n=>String(Math.floor(n)).padStart(2,'0');
+  looper.querySelector('time').textContent=pad(t/60)+':'+pad(t%60)+'.'+Math.floor(t*10)%10;
+  looper.style.setProperty('--phase',length?t/length:0);
+}
+function renderLooper(loop) {
+  looper.hidden=!loop;
+  loopStamp=performance.now();
+  const mode=loop?.mode||'';
+  if(looper.dataset.mode!==mode) {
+    clearInterval(loopTimer);
+    looper.dataset.mode=mode;
+    if(!loop) return;
+    $('#take span').textContent=takes[mode][1];
+    $('#erase').hidden=mode==='idle';
+    if(mode==='recording'||mode==='playing') loopTimer=setInterval(showTime,50);
+  }
+  if(loop) showTime();
+}
+$('#take').onclick=()=>call('looper',takes[state.looper.mode][0]);
+$('#erase').onclick=()=>call('looper','clear');
+
 function render(data) {
   const old=state;
   state={...old,...data};
@@ -195,6 +224,7 @@ function render(data) {
   $('#light-backend').textContent=backendLabel;
   $('#connection').textContent=lampMessage;
   if(failed && lampStatus!==old?.light_status) notify(lampMessage);
+  renderLooper(s.looper);
   $('#autoplay').disabled=!s.total;
   $('#free-play').classList.toggle('on',!s.total);
   $('#free-play').setAttribute('aria-pressed',!s.total);
@@ -264,19 +294,11 @@ async function toggleAutoplay() {
   autoStep();
 }
 function press(source,k) {
-  const ebony=blackKeys.get(k);
-  if((!ebony && !keycaps[k]) || sources.has(source) || panel.open) return;
+  if(!keycaps[k] || sources.has(source) || panel.open) return;
   if(autoPlaying) stopAutoplay();
   const first=![...sources.values()].includes(k);
   sources.set(source,k);
   if(!first) return;
-  if(ebony) {
-    ebony.classList.add('down');
-    const rect=ebony.getBoundingClientRect();
-    burst(rect.left+rect.width/2);
-    call('pitch_down',k);
-    return;
-  }
   lastKey=k;
   keycaps[k].classList.add('down');
   burst(centers[k]);
@@ -286,9 +308,8 @@ function release(source) {
   const k=sources.get(source);
   sources.delete(source);
   if(k!==undefined && ![...sources.values()].includes(k)) {
-    const ebony=blackKeys.get(k);
-    (ebony||keycaps[k]).classList.remove('down');
-    call(ebony?'pitch_up':'key_up',k);
+    keycaps[k].classList.remove('down');
+    call('key_up',k);
   }
 }
 function releaseAll() { for(const id of sources.keys()) release(id); }
@@ -307,6 +328,10 @@ function updateKeys(s,old) {
     el.classList.toggle('down',s.held.includes(k)||autoHeld.includes(k));
     el.classList.toggle('next',s.current.includes(k));
     el.classList.toggle('wrong',k===s.wrong);
+    if(k in s.black_pitches) {
+      el.title=(s.notes[k]||el.dataset.pitch)+' · '+k;
+      continue;
+    }
     el.lastChild.hidden=!s.fingers[k];
     el.lastChild.textContent=s.fingers[k]||'';
     el.querySelector('small').textContent=s.notes[k]||s.pitches[k];
@@ -323,12 +348,21 @@ function bindKey(b,k) {
 }
 function makeKeys() {
   releaseAll();
-  blackKeys.clear();
+  const labels=Object.fromEntries(Object.entries(state.black_pitches).map(([k,p])=>[p,k]));
   const keys=$('#keys');
   keys.replaceChildren();
   keys.className=pianoView?'piano':'qwerty';
   viewButton.querySelector('span').textContent=pianoView?'钢琴琴键':'电脑键盘';
   const rows=pianoView?['ZXCVBNMASDFGHJKLQWERTYUIOP']:['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
+  if(!pianoView) {
+    const row=add(keys,'div','','row accidentals');
+    for(const k of Object.values(labels)) {
+      const b=keycaps[k]=add(row,'button',k,'key '+(LEFT.has(k)?'left':'right'));
+      const white=Object.keys(state.white_pitches).find(w=>state.white_pitches[w]===state.black_pitches[k]-1);
+      b.dataset.pitch=state.pitches[white].replace(/^./,'$&♯');
+      bindKey(b,k);
+    }
+  }
   for(const letters of rows) {
     const row=add(keys,'div','','row');
     for(const [i,k] of [...letters].entries()) {
@@ -336,12 +370,14 @@ function makeKeys() {
       if(pianoView && state.white_pitches[letters[i+1]]-state.white_pitches[k]===2) {
         const pitch=state.white_pitches[k]+1;
         const ebony=add(row,'button','','ebony');
-        const hint=BLACK_LABEL[pitch];
-        ebony.setAttribute('aria-label',state.pitches[k].replace(/^./,'$&♯')+(hint?'，快捷键 '+hint:''));
+        const hint=labels[pitch];
+        ebony.dataset.pitch=state.pitches[k].replace(/^./,'$&♯');
+        ebony.classList.add(LEFT.has(hint)?'left':'right');
+        ebony.setAttribute('aria-label',ebony.dataset.pitch+'，快捷键 '+hint);
         ebony.style.left=((i+1)*100/letters.length)+'%';
-        if(hint) add(ebony,'span',hint,'shortcut').setAttribute('aria-hidden','true');
-        blackKeys.set(pitch,ebony);
-        bindKey(ebony,pitch);
+        add(ebony,'span',hint,'shortcut').setAttribute('aria-hidden','true');
+        keycaps[hint]=ebony;
+        bindKey(ebony,hint);
       }
       if(pianoView && i%7===0) add(b,'span','C'+(3+i/7),'octave');
       add(b,'small');
@@ -370,7 +406,7 @@ window.onkeydown=e=>{
   if(typing(e.target)) return;
   if(/^Key[A-Z]$/.test(e.code)) press(e.code,e.code.slice(-1));
   else if(BLACK_CODE[e.code]) {
-    if(blackKeys.has(BLACK_CODE[e.code])) e.preventDefault();
+    e.preventDefault();
     press(e.code,BLACK_CODE[e.code]);
   }
 };
@@ -496,6 +532,10 @@ for(const tab of all('[role=tab]')) {
   };
 }
 async function enterFreePlay() {
+  if(state && !state.total) {
+    if(panel.open) panel.close();
+    return;
+  }
   stopAutoplay();
   releaseAll();
   if((await call('enter_free_play'))?.song_id && panel.open) panel.close();
@@ -592,8 +632,8 @@ const WELCOME_STEPS=[
     title:'用你的键盘，弹响深海蓝眼泪',
     lead:'不需要额外设备，打开就能直接弹奏；支持钢琴琴键与电脑键盘双视图切换。',
     items:[
-      ['26 白键 + 12 黑键全覆盖','字母键 Z–M / A–L / Q–P 对应 C3–G6 白键，数字与符号键 1–5 / 6–0 / - = 弹奏核心黑键，也可直接用鼠标点击任意琴键。'],
-      ['自由演奏 & 伴奏台','键盘下方一键切入「自由演奏」，展开「伴奏」即可边弹边开鼓点与和弦垫，不暂停节奏。'],
+      ['26 个白键与 18 个黑键','字母键 Z–M / A–L / Q–P 对应 C3–G6 白键，数字与符号键 1–5 / 6–0 / - = 弹奏核心黑键，也可直接用鼠标点击任意琴键。'],
+      ['自由演奏 & 伴奏台','点「自由演奏」后可用「循环录音」录下乐句，再叠弹主旋律。展开「伴奏」可加入鼓点与和弦。'],
       ['随时切换键位视图','在「设置 → 练习」里可在「钢琴琴键 / 电脑键盘」之间自由切换，并支持单双手、跟拍与 A–B 循环。'],
     ],
   },
@@ -601,7 +641,7 @@ const WELCOME_STEPS=[
     title:'海量乐谱，粘贴或 MP3 都能弹',
     lead:'除了内置 14+ 分级曲目与《晨光》示范，你喜欢的任何旋律都能轻松带进来。',
     items:[
-      ['MIDI / MusicXML 严格节奏导入','曲库底部导入 .mid / .musicxml，完整保留原曲多段变速节奏，支持自动移调到白键。'],
+      ['MIDI / MusicXML 严格节奏导入','曲库底部导入 .mid / .musicxml，完整保留原曲多段变速节奏，升降音跟随黑键高亮。'],
       ['字母谱 / 简谱粘贴即弹','在曲库展开「粘贴字母谱 / 简谱」，直接粘入 AAGGHHG- 或 1 1 5 5 6 6 5 - 立刻开弹。'],
       ['MP3 / 音频一键转 MIDI','曲库内置 Basic Pitch 入口，把喜欢的 MP3 拖进网页转成 .mid，再导入即可跟弹。'],
     ],

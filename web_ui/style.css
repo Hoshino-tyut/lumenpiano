@@ -128,10 +128,22 @@ footer {position:fixed;inset:auto var(--margin) 0}
 }
 .ebony:hover .shortcut {color:#d7e3f2c4}
 .ebony.down .shortcut {color:#eaf4ffde}
+.ebony {--light:#55cbff}
+.ebony.right {--light:#ffac60}
+.ebony.wrong {--light:#ff6184}
+.ebony:is(.next,.down,.wrong) {
+  border-color:var(--light);box-shadow:0 0 16px var(--light);z-index:2
+}
+.ebony:is(.next,.down,.wrong)::before {
+  background:linear-gradient(#0b1424,#132740 45%,var(--light))
+}
+.ebony:is(.next,.down,.wrong) .shortcut {font-size:13px;font-weight:700;color:white}
 .qwerty {width:min(100%,1100px);margin:auto;--gap:clamp(5px,1vh,10px)}
 .qwerty .row {height:clamp(46px,8.4vh,92px);gap:var(--gap)}
 .qwerty .row+.row {margin-top:var(--gap)}
 .qwerty .key {flex:0 0 calc((100% - 9 * var(--gap))/10);border-radius:10px;font-size:clamp(17px,2.55vh,26px)}
+.qwerty .accidentals {height:clamp(30px,5vh,48px);gap:4px}
+.accidentals .key {flex:1;min-height:0;font-size:14px;background-color:#020814}
 .key em {
   position:absolute;right:6px;top:5px;font:600 11px/16px "Segoe UI";
   width:16px;border-radius:50%;background:var(--ink);color:#091321
@@ -147,6 +159,27 @@ footer {position:fixed;inset:auto var(--margin) 0}
 .key:is(.next,.down,.wrong) :is(.octave,small) {color:inherit}
 #hud {justify-content:center;gap:8px;height:clamp(56px,9vh,92px);font-size:13px}
 #hud button {min-height:33px;border-radius:20px;padding:0 16px;border:var(--edge)}
+#looper {
+  position:relative;display:flex;align-items:center;overflow:hidden;
+  border-radius:22px;border-color:#9bdfff38;color:#d5efff;
+  background:linear-gradient(110deg,#20426070,#081325bf);box-shadow:inset 0 1px #def8ff14
+}
+#looper::after {
+  content:"";position:absolute;inset:auto 0 0;height:2px;background:#7be3ff;
+  transform-origin:left;transform:scaleX(var(--phase,0));box-shadow:0 0 8px #3cd7ff
+}
+#looper button {border:none;padding:0 13px}
+#looper button:focus-visible {outline-offset:-3px}
+#looper #take {min-width:108px}
+#looper time {color:#abd4e6;font:12px Consolas,monospace;margin-right:14px}
+#looper #erase {border-left:var(--edge);border-radius:0;color:#bdd1e4;font-size:12px}
+#take i {width:8px;height:8px;border-radius:50%;background:#ff879c;box-shadow:0 0 9px #ff617488}
+#looper[data-mode=recording] i {border-radius:2px;animation:recording 1.2s ease-in-out infinite}
+#looper[data-mode=playing] i {border-radius:0;background:linear-gradient(90deg,#77dcff 35%,transparent 35% 65%,#77dcff 65%);box-shadow:none}
+#looper[data-mode=paused] i {background:#77dcff;clip-path:polygon(0 0,100% 50%,0 100%)}
+@keyframes recording {50% {box-shadow:0 0 0 5px #ff73892b,0 0 15px #ff6174}}
+@media (prefers-reduced-motion:reduce) {#looper[data-mode=recording] i {animation:none}}
+@media (max-width:900px) {#hud:has(#looper:not([hidden])) #guide {display:none}}
 #guide {gap:16px;margin-right:8px;color:var(--dim)}
 #target b:not(:empty) {margin-left:10px;color:var(--ink);font-size:16px;font-weight:500}
 #tempo {border-left:var(--edge);padding-left:16px;font-size:12px;letter-spacing:.05em}

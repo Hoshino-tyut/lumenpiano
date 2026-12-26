@@ -3,12 +3,13 @@ import webbrowser
 from collections import Counter
 from functools import wraps
 from pathlib import Path
-from threading import RLock, Timer
+from threading import Event, RLock, Thread, Timer
 from time import monotonic
 
 import catalog
 import clock
 import freestyle
+from looper import Looper
 import midi_in
 import rhythm
 import fingering
@@ -24,13 +25,14 @@ import stats
 import synth
 from text_score import parse_text_score
 import transpose
-from piano import ADVANCED, SONGS, NOTES, Piano
+from piano import ADVANCED, SONGS, NOTES, Piano, BLACK, KEYBOARD, MIDI_KEYS, LEFT
 from stats_dialog import ACHIEVEMENTS
 
 ROOT = runtime_paths.app_root()
 KEYS = catalog.KEYS
 PITCH = dict(zip(KEYS, NOTES))
 PROGRAMS = Piano.PROGRAMS
+LOOP_CHANNEL = 1  # Keep live notes and their sustain pedal independent, even in unison.
 LIGHT_BACKEND_LABELS = {"t88": "T88 有线", "openrgb": "OpenRGB 通用"}
 AUDIO_TO_MIDI_URL = "https://basicpitch.spotify.com/"
 
@@ -67,6 +69,8 @@ class WebBridge:
         self._soundfont = ""
         self._timers = set()
         self._voices = {}
+        self._loop_stop = Event()
+        self._loop_program = 0
         self._midi = None
         self._midi_keys = set()
         self.hand_mode = "both"
@@ -108,7 +112,7 @@ class WebBridge:
                 pitches = [n for group in melody.groups for n in group]
                 shift = transpose.best_transpose(pitches)["semitones"]
                 melody = midi_import.transpose_melody(melody, shift)
-            steps = midi_import.chord_steps(melody.groups, KEYS, NOTES)
+            steps = midi_import.chromatic_steps(melody.groups, KEYBOARD)
             delays = melody.step_delays()
         else:
             notes = song["notes"]
@@ -116,6 +120,7 @@ class WebBridge:
             steps = [{k: PITCH[k] for k in group} for group in groups]
             delays = catalog.song_delays(song)
         self._song, self._steps, self._delays, self._shift = song, steps, delays, shift
+        self._chromatic = any(k in BLACK for step in steps for k in step)
         self._a = self._b = None
         self.reset_song()
 
@@ -153,6 +158,8 @@ class WebBridge:
 
     @_locked
     def reset_song(self):
+        self._loop_stop.set()
+        self._loop = Looper()
         self._cancel_voices()
         self._midi_keys.clear()
         self._audio.all_notes_off()
@@ -214,6 +221,8 @@ class WebBridge:
         backend = str(self._audio.backend_name).lower()
         return dict(song_id=self._song["id"], title=self._song["title"],
                     bpm=self._song["bpm"], speed=self._speed, shift=self._shift,
+                    chromatic=self._chromatic,
+                    looper=self._loop.state(monotonic()) if not self._steps else None,
                     pos=self._pos, total=len(self._steps), current=now,
                     upcoming=["".join(self._player(step)) for step in preview],
                     groups=["".join(step) for step in preview],
@@ -232,7 +241,7 @@ class WebBridge:
                     due_in=(self._due - monotonic() if self._rhythm and
                             self._due is not None else None),
                     delays=self._delays[self._pos:self._pos+10],
-                    fingers=fingering.format_fingering(now) if self._fingers else {},
+                    fingers=fingering.format_fingering([k for k in now if k in PITCH]) if self._fingers else {},
                     notes={k: midi_import.pitch_name(n) for k, n in self._current().items()},
                     held=list(self._held), wrong=self._wrong,
                     hits=self._hits.total(), misses=self._misses.total(), combo=self._combo,
@@ -247,7 +256,7 @@ class WebBridge:
     @_locked
     def get_state(self):
         return dict(self._state(), pitches={k: midi_import.pitch_name(n) for k, n in PITCH.items()},
-                    white_pitches=PITCH.copy(),
+                    white_pitches=PITCH.copy(), black_pitches=BLACK.copy(),
                     songs=[{k: song[k] for k in ("id", "title", "level", "bpm")}
                            for song in self._songs.values()])
 
@@ -292,8 +301,7 @@ class WebBridge:
     def _player(self, step):
         if self.hand_mode == "both":
             return step
-        zone = hand_colors.LEFT_KEYS if self.hand_mode == "left" else hand_colors.RIGHT_KEYS
-        return {k: n for k, n in step.items() if k in zone}
+        return {k: n for k, n in step.items() if (k in LEFT) == (self.hand_mode == "left")}
 
     @_locked
     def cycle_hand_mode(self):
@@ -444,6 +452,55 @@ class WebBridge:
             self._advance(monotonic(), demo=True)
         return self._state()
 
+    def _loop_note(self, pitch, down):
+        if down:
+            self._audio.note_on(pitch, channel=LOOP_CHANNEL)
+        else:
+            self._audio.note_off(pitch, channel=LOOP_CHANNEL)
+
+    def _start_loop(self):
+        # One cancellable worker per playback, independent of UI polling or drum timers.
+        stop = self._loop_stop = Event()
+        deadline = self._loop.advance(monotonic(), self._loop_note)
+
+        def run():
+            nonlocal deadline
+            while not stop.wait(max(0, deadline - monotonic())):
+                with self._lock:
+                    if stop.is_set():
+                        return
+                    deadline = self._loop.advance(monotonic(), self._loop_note)
+        Thread(target=run, daemon=True, name="LumenLooper").start()
+
+    @_locked
+    def looper(self, action):
+        if self._steps:
+            return self._state()
+        loop = self._loop
+        now = monotonic()
+        if action == "clear" or (action == "pause" and loop.mode == "playing"):
+            self._loop_stop.set()
+            if loop.mode == "playing":
+                loop.pause(now, self._loop_note)
+                for pitch in loop.active:
+                    self._loop_note(pitch, False)
+            if action == "clear":
+                self._loop = Looper()
+        elif action == "record" and loop.mode == "idle":
+            loop.record(now)
+        elif action == "finish" and loop.mode == "recording":
+            self._loop_program = PROGRAMS[self._program][0]
+            self._audio.program_change(self._loop_program, channel=LOOP_CHANNEL)
+            loop.finish(now)
+            if loop.mode == "playing":
+                self._start_loop()
+        elif action == "resume" and loop.mode == "paused":
+            loop.resume(now)
+            for pitch in loop.active:
+                self._loop_note(pitch, True)
+            self._start_loop()
+        return self._state()
+
     def _pitch_held(self, pitch):
         return pitch in self._direct_pitches or pitch in self._held.values()
 
@@ -454,6 +511,7 @@ class WebBridge:
             return
         if not self._pitch_held(midi_note):
             self._audio.note_on(midi_note)
+        self._loop.capture(monotonic(), midi_note, True)
         self._direct_pitches.add(midi_note)
 
     @_locked
@@ -461,23 +519,26 @@ class WebBridge:
         if type(midi_note) is not int or midi_note not in self._direct_pitches:
             return
         self._direct_pitches.remove(midi_note)
-        if midi_note not in self._voices and not self._pitch_held(midi_note):
-            self._audio.note_off(midi_note)
+        if not self._pitch_held(midi_note):
+            self._loop.capture(monotonic(), midi_note, False)
+            if midi_note not in self._voices:
+                self._audio.note_off(midi_note)
 
     @_locked
     def key_down(self, key):
         k = key.upper()
-        if k not in PITCH or k in self._held:
+        if k not in KEYBOARD or k in self._held:
             return self._state()
         now = monotonic()
         self._catch_up(now)
         step = self._player(self._current())
-        pitch = self._current().get(k, PITCH[k])
-        if pitch not in self._direct_pitches:
+        pitch = self._current().get(k, KEYBOARD[k])
+        if not self._pitch_held(pitch):
             self._audio.note_on(pitch)
+        self._loop.capture(now, pitch, True)
         self._held[k] = pitch
         self._wrong = ""
-        if step and k not in self._fresh:
+        if step and k not in self._fresh and (self._chromatic or k in PITCH):
             if self._start is None:
                 self._start = now
             if self._rhythm:
@@ -503,7 +564,7 @@ class WebBridge:
                 self._miss(k, pitch)
                 self._wrong = k
         self._sync()
-        if self._lights and not self._ambient and self._wrong:
+        if self._lights and not self._ambient and self._wrong in lights.LED:
             self._lights.animate(k, wrong=True)
         return self._state()
 
@@ -513,8 +574,10 @@ class WebBridge:
         self._midi_keys.discard(k)
         pitch = self._held.pop(k, None)
         if pitch is not None:
-            if pitch not in self._voices and not self._pitch_held(pitch):
-                self._audio.note_off(pitch)
+            if not self._pitch_held(pitch):
+                self._loop.capture(monotonic(), pitch, False)
+                if pitch not in self._voices:
+                    self._audio.note_off(pitch)
             if not self._rhythm:
                 self._fresh.discard(k)
             if k == self._wrong:
@@ -583,7 +646,7 @@ class WebBridge:
             self._stop_midi()
         else:
             try:
-                listener = midi_in.MidiInputListener()
+                listener = midi_in.MidiInputListener(mapper=MIDI_KEYS.__getitem__)
             except (OSError, RuntimeError, ValueError, ImportError):
                 return dict(self._state(), error="无法打开 MIDI 输入，请检查驱动或设备占用")
             if listener.port is None:
@@ -612,6 +675,11 @@ class WebBridge:
                 candidate.set_sustain(self._sustain)
                 for pitch in self._direct_pitches.union(self._held.values()):
                     candidate.note_on(pitch)
+                if self._loop.mode in ("playing", "paused"):
+                    candidate.program_change(self._loop_program, channel=LOOP_CHANNEL)
+                    if self._loop.mode == "playing":
+                        for pitch in self._loop.active:
+                            candidate.note_on(pitch, channel=LOOP_CHANNEL)
             except Exception:
                 if candidate is not None and candidate is not self._audio:
                     candidate.close()
@@ -632,9 +700,10 @@ class WebBridge:
             self._lights.target = ("", "", "", (85, 95, 115))
             return
         now = "".join(self._player(self._current()) if self._steps else self._held)
+        now = "".join(k for k in now if k in lights.LED)
         left, right = hand_colors.split(now)
-        self._lights.target = (now, "", self._wrong, (0, 0, 0),
-                               tuple(sorted(self._fresh)), left, right, self._palette)
+        self._lights.target = (now, "", self._wrong if self._wrong in lights.LED else "", (0, 0, 0),
+                               tuple(sorted(self._fresh.intersection(lights.LED))), left, right, self._palette)
 
     def _connect(self):
         self._lights = (lights.Lights() if self._light_backend == "t88"
@@ -776,6 +845,8 @@ class WebBridge:
     @_locked
     def close(self):
         self._closed = True
+        self._loop_stop.set()
+        self._loop = Looper()
         try:
             self._cancel_voices()
             self._stop_midi()
