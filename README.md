@@ -2,7 +2,7 @@
 
 在 Windows 上用电脑键盘弹钢琴。基于 WebView2 的 **Obsidian-Crystal Grand Piano（黑曜水晶三角钢琴）** 视图把 26 个字母排成一列白键，黑键支持鼠标点击及 `1–5 / 6–0 / - =` 快捷键直接弹奏。跟着瀑布落音练习，或按 F11 全屏演奏。
 
-> 🎬 **30 秒交互式产品演示动画**：下载仓库后直接用浏览器打开 [promo/lumenpiano_showcase.html](promo/lumenpiano_showcase.html)（含 Web Audio 同步钢琴声与蓝眼泪流体特效）。
+> 🎬 **30 秒交互式产品演示动画**：下载仓库后直接用浏览器打开 [promo/lumenpiano_promo_v2.html](promo/lumenpiano_promo_v2.html)（含 6 种乐器连切、双层水晶钢琴 + 实体 RGB 键盘同步亮灯与蓝眼泪流体特效）。
 
 ## 三步启动源码版
 
