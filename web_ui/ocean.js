@@ -156,7 +156,7 @@ function falling(t,dt) {
       const nx=x+sway, y=baseY+bob;
       const s=size*(i?.88:1.06);
       const light=i?.58:1;
-      const opacity=alpha*(y<height*.21 && (x<width*.27 || x>width*.81) ? .12 : 1);
+      const opacity=alpha;
       if(!reduce.matches && rand()<dt*(i?32:55)) spawn(nx+(rand()-.5)*s*.9,y-s*.3,rand()<.38,true);
       // Organic translucent bioluminescent wisp (no hard opaque coin outline).
       glow(mist,nx,y-s*.8,3.2*s,4.6*s,opacity*light*.68);

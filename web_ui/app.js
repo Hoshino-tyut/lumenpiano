@@ -17,7 +17,8 @@ const paths = {
   star:'M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z',
   tempo:'M3 9h8a3 3 0 1 0-3-3M3 13h15a3 3 0 1 0-3-3M7 17h5a2 2 0 1 1-2 2',
   week:'M4 6h16v15H4zM8 3v6m8-6v6M4 11h16m-11 3h5l-3 5',
-  clean:'M12 2l8 4v6q0 6-8 10-8-4-8-10V6zM8 12l3 3 5-6'
+  clean:'M12 2l8 4v6q0 6-8 10-8-4-8-10V6zM8 12l3 3 5-6',
+  search:'M4 11a7 7 0 1 0 14 0 7 7 0 1 0-14 0M16 16l4.5 4.5'
 };
 function icon(name) {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`;
@@ -38,6 +39,7 @@ let state, api, queue=Promise.resolve(), messageTimer, beatTimer, beatIndex=0;
 let autoPlaying=false, autoTimer=null, autoHeld=[];
 let drumStyle='', drumTimer, drumIndex=0, arpIndex=0, polling=false;
 const handNames={both:'双手',left:'只练左手',right:'只练右手'};
+const handPills={both:'双手',left:'左手',right:'右手'};
 const arpModes=[null,'up','down','updown'];
 let targetTime=null;
 let travel=0, lastTime=0;
@@ -118,10 +120,19 @@ function render(data) {
   $('#backend').textContent='当前音源 · '+[s.audio_backend,s.soundfont].filter(Boolean).join(' / ');
   const loop=s.loop_a===null?'':('A '+(s.loop_a+1)+(s.loop_b===null?'':' – B '+(s.loop_b+1)));
   $('#loop').textContent=!s.total?'请先选择曲目':loop||'按当前步设点，设 B 后从 A 开始循环';
-  $('#count').textContent+=loop?' · '+loop:'';
-  const grade=s.rhythm_grade;
+  $('#pill-mode').textContent=s.rhythm_mode?'闯关':'等待';
+  $('#pill-mode').classList.toggle('hot',s.rhythm_mode);
+  $('#pill-hand').textContent=handPills[s.hand_mode];
+  $('#pill-hand').classList.toggle('hot',s.hand_mode!=='both');
+  $('#pill-loop').hidden=s.loop_b===null;
+  if(s.loop_b!==null) $('#pill-loop').textContent='A–B '+(s.loop_a+1)+'–'+(s.loop_b+1);
+  const grade=s.rhythm_grade, last=old?.rhythm_grade;
+  if(grade?.grade!==last?.grade||grade?.score!==last?.score) {
+    const box=$('#grade');
+    box.replaceChildren();
+    if(grade) { add(box,'b',grade.grade); add(box,'span',grade.score+' 分'); }
+  }
   const result=grade?grade.grade+'  ·  '+grade.score+' 分':'';
-  $('#grade').textContent=result;
   $('#advice').textContent=s.recommendation;
   if(old && s.judgement_id!==old.judgement_id && s.last_judgement) judgement(s.last_judgement);
   if(old && s.round_id!==old.round_id && s.loop_b!==null)
@@ -280,11 +291,33 @@ $('#play-score').onclick=async e=>{
     button.disabled=false;
   }
 };
+function showTab(name) {
+  for(const tab of all('[role=tab]')) {
+    const on=tab.dataset.tab===name;
+    tab.setAttribute('aria-selected',on);
+    tab.tabIndex=on?0:-1;
+    $('#'+tab.getAttribute('aria-controls')).hidden=!on;
+  }
+}
+for(const tab of all('[role=tab]')) {
+  tab.onclick=()=>showTab(tab.dataset.tab);
+  tab.onkeydown=e=>{
+    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight') return;
+    const tabs=[...all('[role=tab]')];
+    const next=tabs[(tabs.indexOf(tab)+(e.key==='ArrowRight'?1:tabs.length-1))%tabs.length];
+    next.focus();
+    showTab(next.dataset.tab);
+  };
+}
+$('#song-search').oninput=library;
 function library() {
   const el=$('#song-list');
+  const query=$('#song-search').value.trim().toLowerCase();
+  let found=0;
   el.replaceChildren();
   for(const level of ['示范','导入','入门','进阶','经典','内置']) {
-    const songs=state.songs.filter(x=>x.level===level);
+    const songs=state.songs.filter(x=>x.level===level&&
+      (x.title.toLowerCase().includes(query)||x.level.includes(query)));
     if(!songs.length) continue;
     add(el,'h3',level);
     for(const song of songs) {
@@ -292,8 +325,10 @@ function library() {
       const b=add(el,'button',song.title,'song'+(active?' active':''));
       add(b,'span',active?'练习中':song.bpm+' BPM');
       b.onclick=async()=>{if((await call('select_song',song.id))?.song_id) panel.close()};
+      found++;
     }
   }
+  if(!found) add(el,'small','没有匹配的曲目，换个关键词试试','empty');
 }
 async function statistics() {
   const el=$('#stats');
@@ -326,7 +361,8 @@ for(const b of all('[data-panel]')) b.onclick=()=>{
   $('#heading').textContent={library:'曲库',settings:'设置',stats:'统计与成就'}[name];
   for(const section of all('dialog section')) section.hidden=section.id!==name;
   $('#import').hidden=name==='stats';
-  if(name==='library') library();
+  if(name==='library') { $('#song-search').value=''; library(); }
+  if(name==='settings') showTab('practice');
   if(name==='stats') statistics();
   panel.showModal();
   panel.scrollTop=0;
