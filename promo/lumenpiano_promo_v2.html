@@ -14,8 +14,37 @@ button:hover,#start{color:#67eeff}svg{width:1.23em;height:1.23em;fill:currentCol
 input{position:absolute;left:5%;width:90%;top:92%;height:5%;margin:0;opacity:0;cursor:ew-resize}
 input:focus-visible{opacity:1;accent-color:#67eeff}
 a{position:absolute;left:5%;width:33%;top:27.5%;height:5%;cursor:pointer}
+section.light nav button{color:#5f6368}
+section.light nav #start,section.light nav button:hover{color:#1967d2}
+section.light input{accent-color:#1a73e8}
+#prompt{position:absolute;inset:0;pointer-events:none;color:#202124;font-family:"Google Sans",Arial,"Microsoft YaHei",sans-serif}
+#brand{position:absolute;top:23%;width:100%;text-align:center;font-size:3.65cqw;letter-spacing:-.15cqw}
+#brand b{font-weight:600;letter-spacing:-.24cqw;margin-right:.45cqw}
+#composer{position:absolute;left:16%;width:68%;top:37%;height:28%;padding:2cqw 2.3cqw;display:flex;flex-direction:column;justify-content:space-between;background:#ffffff;border:1px solid #dadce0;border-radius:28px;box-shadow:0 14px 40px rgba(60,64,67,0.14)}
+#composer>div,.chip{display:flex;align-items:center}
+#message{font-size:2.42cqw;line-height:1.5;white-space:nowrap}
+#message svg{margin-right:1.1cqw}
+#caret{height:1.1em;width:max(1px,.14cqw);background:#1a73e8;margin-left:.12em}
+#tools{justify-content:space-between}
+.chip{border-radius:2cqw;background:#f1f5fc;color:#3c4043;padding:.7cqw 1.1cqw;font-size:1.32cqw;gap:.6cqw}
+#send{width:4.3cqw;height:4.3cqw;background:#1a73e8;color:white;border-radius:50%;font-size:1.85cqw;padding:0}
+@media(max-width:800px){#composer{border-radius:3.5cqw}}
 </style>
 <main><section><canvas width="1600" height="900" aria-label="拾光琴双层演奏台，点击开始有声播放，按字母键可合奏"></canvas>
+<div id="prompt" aria-hidden="true">
+ <div id="brand"><b><span style="color:#4285F4">G</span><span style="color:#EA4335">o</span><span style="color:#FBBC05">o</span><span style="color:#4285F4">g</span><span style="color:#34A853">l</span><span style="color:#EA4335">e</span></b> Antigravity</div>
+ <div id="composer">
+  <div id="message">
+   <svg viewBox="0 0 48 48"><defs><linearGradient id="gem" x2=".85" y2="1"><stop stop-color="#ea4335"/><stop offset=".27" stop-color="#fbbc05"/><stop offset=".44" stop-color="#34a853"/><stop offset=".65" stop-color="#4285f4"/><stop offset="1" stop-color="#8158ef"/></linearGradient></defs>
+    <path fill="url(#gem)" d="M24 0Q27 21 48 24Q27 27 24 48Q21 27 0 24Q21 21 24 0"/></svg>
+   <span id="typed"></span><span id="caret"></span>
+  </div>
+  <div id="tools">
+   <span class="chip">Antigravity · Gemini<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+   <button id="send" tabindex="-1" disabled aria-label="发送"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
+ </div>
+</div>
 <a hidden href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener" aria-label="GitHub 项目"></a>
 <nav><button id="start"></button><button id="again" title="重播"></button><button id="sound"></button><button id="full" title="全屏 F11"></button></nav><input type="range" min="0" max="36" step=".01" value="0" aria-label="进度"></section></main>
 <script>
@@ -527,117 +556,126 @@ const trees=[
  ['copilot','OpenRGB 通用灯效'],
  ['deepseek','MusicXML & 成就统计']
 ];
-function dot(x,y,r,col,fill=paper){
- c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=fill;c.fill();c.strokeStyle=col;c.stroke()
-}
-function promptScene(t){
- const count=typing.filter(a=>a<=t).length,send=t>=2;
- const fire=move(t,2,.5);
- c.save();c.translate(0,-12*fire);
- glow(800,445,720,305,ice,.055);
- rect(258,303,1084,250,send?ice:'#44606f',12);
- rect(259,304,1082,248,'#07121f',11);
- label('Antigravity',302,347,23,dim,500,'left');
- const str=promptText.slice(0,count);
- label(str,300,419,42,white,500,'left');
- if(!send)rect(305+c.measureText(str).width,394,2,48,ice);
- rect(300,482,130,40,rule,20);rect(301,483,128,38,'#091827',19);
- mono('Auto',330,503,20,white);line(393,500,398,505,dim);line(398,505,403,500,dim);
- const x=1270,y=499;
- if(send)glow(x,y,150,150,ice,1-fire*.6);
- dot(x,y,31,send?ice:dim,send?ice:'#142837');
- c.lineWidth=3;
- c.translate(0,-fire*13);
- const ink=send?paper:white;
- line(x,y+13,x,y-12,ink);line(x-12,y,x,y-12,ink);line(x+12,y,x,y-12,ink);
- c.restore()
-}
-function treeScene(t){
- const merge=clamp((t-5.2)/.6),zoom=move(t,5.8,.5);
- const beat=run.filter(e=>e.t<=t).length-1;
- const pulse=1-move(t,run[Math.max(0,beat)].t,.65);
- const y=430;
- opacity(1-zoom,()=>{
-  mono('main/sockeye',96,400,23,white);
-  line(96,430.5,310,430.5,ice);dot(310,y,7,ice,ice);
-  trees.forEach(([name,task],j)=>{
-   const col=j%2?gold:ice,Y=190+j*120;
-   const grow=move(t,2.2+j*.055,1.6);
-   if(!grow)return;
-   c.save();c.beginPath();c.rect(309,80,1+grow*811+(merge?260:0),700);c.clip();
-   c.strokeStyle=col;c.beginPath();c.moveTo(310,430.5);
-   c.bezierCurveTo(420,430.5,385,Y+.5,514,Y+.5);
-   c.lineTo(1120,Y+.5);
-   // Draw the exact partial cubic so each moving commit stays on its merge curve.
-   const u=merge,b=1-u;
-   const px=1120*b**3+3*1260*b*b*u+3*1210*b*u*u+1360*u**3;
-   const py=mix(Y,y,u*u*(3-2*u));
-   c.bezierCurveTo(1120+140*u,Y+.5,1120+280*u-190*u*u,mix(Y,y,u*u)+.5,px,py+.5);
-   c.stroke();
-   for(let n=0;n<5;n++){
-    const x=514+n*139;
-    dot(x,Y,n?4:7,col,beat>=n*4+j%3?col:paper)
-   }
-   c.restore();
-   if(merge>0){
-    glow(px,py,60,22,col,.86);
-    dot(px,py,4,white,white)
-   }
-   opacity(move(t,2.36+j*.055,1),()=>{
-    mono(name,512,Y-36,29,col);
-    label(task,1100,Y-36,25,white,500,'right')
-   });
-   // The same accelerating attacks launch a staggered packet on each lane.
-   for(let n=j%3;n<=beat;n+=3){
-    const u=(t-run[n].t)/.58;
-    if(u<0||u>=1)continue;
-    const x=514+590*u;
-    if(x>310+grow*811)continue;
-    glow(x,Y,58,21,col,.76);rect(x-25,Y-1,25,2,col);dot(x,Y,3,white,white)
-   }
-  });
-  if(t>=run[14].t){
-   const a=move(t,run[14].t,.46);
-   opacity(a,()=>{
-    glow(1000,747,190,36,ice,.33*pulse);
-    mono('✓ 332 tests OK',1100,747,25,ice,'right')
-   })
-  }
+const hues=['#4285F4','#EA4335','#FBBC05','#34A853','#4285F4'];
+const studio=layer(1600,900,()=>{
+ rect(0,0,1600,900,'#F8F9FA');
+ for(let x=0;x<1600;x+=64)rect(x,0,1,900,'#e8eaed88');
+ for(let y=0;y<900;y+=64)rect(0,y,1600,1,'#e8eaed88');
+ hues.slice(0,4).forEach((col,i)=>{
+  const x=[60,1590,0,1530][i],y=[0,40,870,900][i];
+  const g=c.createRadialGradient(x,y,0,x,y,640);
+  g.addColorStop(0,col+'30');g.addColorStop(1,col+'00');rect(0,0,1600,900,g)
  });
- if(merge>0){
-  const x=mix(1360,800,zoom),h=mix(y,357,zoom);
-  opacity(easeOutQuart((merge-.72)/.28),()=>{
-   glow(x,h,90+zoom*160,90+zoom*75,ice,.48+pulse*.26);
-   dot(x,h,16+6*pulse,ice);dot(x,h,7,white,white);
-   mono('v1.0.0',x,h-52,30,white,'center')
-  })
+});
+function smooth(t,a,b){
+ const u=clamp((t-a)/(b-a));return u*u*(3-2*u)
+}
+const promptLayer=$('#prompt'),composer=$('#composer'),typed=$('#typed'),send=$('#send');
+function syncPrompt(t){
+ stage.classList.toggle('light',t<intro);
+ promptLayer.hidden=t>=2.64;
+ if(promptLayer.hidden){
+  if(typed.textContent!==promptText)typed.textContent=promptText;
+  return
  }
+ const exit=smooth(t,2.2,2.64),press=smooth(t,1.93,2)*(1-smooth(t,2,2.16));
+ $('#brand').style.opacity=1-smooth(t,2.16,2.4);
+ composer.style.opacity=1-exit;
+ composer.style.transform='translate('+(-55*exit)+'%,'+(-12*exit)+'%) scale('+(1-.8*exit)+')';
+ const value=promptText.slice(0,typing.filter(at=>at<=t).length);
+ if(typed.textContent!==value)typed.textContent=value;
+ $('#caret').style.opacity=t<2&&t%.54<.38?1:0;
+ send.style.transform='translateY('+press*.24+'cqw) scale('+(1-.17*press)+')';
+ send.style.backgroundColor=color('#1a73e8','#174ea6',press)
+}
+function disc(x,y,r,col){
+ c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=col;c.fill()
+}
+function pill(x,y,w,h,fill='#fff',edge='#dadce0'){
+ c.save();c.shadowColor='#3c40431c';c.shadowBlur=15;c.shadowOffsetY=5;
+ rect(x,y-h/2,w,h,edge,h/2);c.restore();
+ rect(x+1,y-h/2+1,w-2,h-2,fill,h/2)
+}
+const vx=1360,vy=420;
+function treeScene(t){
+ const merge=smooth(t,5.03,5.6);
+ opacity(smooth(t,2.28,2.58),()=>{
+  label('Orca',80,103,40,'#202124',600,'left');
+  label('Git worktrees',190,105,32,'#5f6368',400,'left')
+ });
+ trees.forEach(([name,task],j)=>{
+  const col=hues[j],y=184+j*118,start=2.28+j*.065;
+  const growth=easeOutQuart((t-start)/1.28);
+  if(!growth)return;
+  c.save();c.lineWidth=4;c.lineCap='round';c.strokeStyle=col;
+  // Reveal the fork and return independently, keeping the moving tip on the curve.
+  c.save();c.beginPath();c.rect(285,120,5+810*growth,600);c.clip();
+  c.beginPath();c.moveTo(289,vy);c.bezierCurveTo(413,vy,365,y,500,y);c.lineTo(1100,y);c.stroke();
+  for(let n=0;n<4;n++){
+   const x=863+n*73,age=t-run[n*5+j].t;
+   if(age>=0)disc(x,y,8+15*clamp(1-age/.32),col+'32');
+   disc(x,y,8,col);disc(x,y,4.5,age<0?'#fff':col)
+  }
+  c.restore();
+  if(merge>0){
+   const u=merge,x=1100+420*u-540*u*u+380*u**3,Y=mix(y,vy,u*u*(3-2*u));
+   c.beginPath();c.moveTo(1100,y);
+   c.bezierCurveTo(1100+140*u,y,1100+280*u-180*u*u,mix(y,vy,u*u),x,Y);
+   c.stroke();disc(x,Y,8,col)
+  }
+  c.restore();
+  const a=clamp((t-start-.07)/.48);
+  opacity(easeOutQuart(a),()=>{
+   c.save();c.translate(621,y);const scale=1-Math.cos(a*7)*(1-a)**3;c.scale(scale,scale);
+   pill(-206,0,412,68);disc(-174,0,9,col);
+   label(name,-152,1,25,'#202124',600,'left');
+   label(task,181,1,18,'#5f6368',400,'right');c.restore()
+  })
+ });
+ opacity(smooth(t,2.32,2.6),()=>{
+  pill(68,vy,228,68);label('main/sockeye',182,vy,26,'#202124',600)
+ });
+ opacity(smooth(t,4.52,4.86),()=>{
+  pill(854,730,246,54,'#e6f4ea','#a8dab5');label('✓ 332 tests OK',977,731,24,'#137333',600)
+ });
+ const reveal=smooth(t,5.38,5.6);
+ opacity(reveal,()=>{
+  c.save();c.translate(vx,vy);c.scale(reveal,reveal);
+  c.shadowColor='#4285f46b';c.shadowBlur=42;disc(0,0,67,'#fff');c.shadowBlur=0;
+  const points=[[0,-46],[45,0],[0,46],[-45,0]];
+  points.forEach(([x,y],i)=>{
+   c.beginPath();c.moveTo(-7,6);c.lineTo(x,y);c.lineTo(...points[(i+1)%4]);c.fillStyle=hues[i];c.fill()
+  });
+  label('v1.0.0',0,106,32,'#202124',600);c.restore()
+ })
 }
 function render(t){
- displayTime=t;
- atmosphere(t);
+ displayTime=t;syncPrompt(t);
  if(t>=intro){
-  showcase(t-intro);
+  atmosphere(t);showcase(t-intro);
   const u=move(t,intro,.95);
   if(u<1)add(()=>{
    glow(800,357,240+740*u,155-125*u,ice,1-u);
    glow(800,357,100+560*u,55,white,1-u)
   });
-  return
+  if(t>=6.15)return
+ }else $('a').hidden=true;
+ const radius=275*smooth(t,5.75,6.04)+1260*smooth(t,6,6.15);
+ c.save();
+ if(t>=intro){
+  c.beginPath();c.rect(0,0,1600,900);c.moveTo(vx+radius,vy);c.arc(vx,vy,radius,0,tau);c.clip('evenodd')
  }
- $('a').hidden=true;
-
- rect(80,72,1440,1,rule);
- mono(t<2.2?'ANTIGRAVITY   /   PROMPT':'Orca   /   GIT WORKTREES',80,42,20,ice);
- mono('LumenPiano',1520,42,20,dim,'right');
- for(const x of [32,1568])for(let j=-18;j<=18;j++){
-  const w=j%6?5:15;
-  rect(x>800?x-w:x,430+j*18,w,1,j%6?rule:dim)
+ c.drawImage(studio,0,0);
+ hues.slice(0,4).forEach((col,i)=>disc(87+21*i,43,7,col));
+ label('LumenPiano',1520,44,22,'#3c4043',500,'right');
+ if(t>=2.2)treeScene(t);
+ ruler(t,lightRuler);c.restore();
+ if(radius>0){
+  const g=c.createRadialGradient(vx,vy,0,vx,vy,radius);
+  g.addColorStop(0,'#020610');g.addColorStop(.77,'#061433');
+  g.addColorStop(.96,'#1249a0');g.addColorStop(.995,'#71cfff');g.addColorStop(1,'#ffffff');
+  opacity(1-smooth(t,6,6.15),()=>disc(vx,vy,radius,g))
  }
- if(t<2.2)opacity(1-move(t,2.1,.25),()=>promptScene(t));
- else treeScene(t);
- c.drawImage(vignette,0,0);
- ruler(t)
 }
 function showcase(t){
  const lens=camera(t),tint=ice;
@@ -723,7 +761,9 @@ function mono(s,x,y,size,col=dim,align='left'){
  c.textAlign=align;c.textBaseline='middle';c.fillStyle=col;c.fillText(s,x,y)
 }
 const timeline=[[0,'00 序章'],...chapters.map(([a,title])=>[a+intro,title])];
-function ruler(t){
+const lightRuler=['#f8f9fa','#bdc1c6','#1967d2','#5f6368','#1a73e8'];
+const darkRuler=[paper,rule,ice,dim,gold];
+function ruler(t,[paper,rule,ice,dim,gold]=darkRuler){
  const at=s=>80+s*40;
  rect(0,784,1600,116,grad(784,116,paper+'00',paper,paper));
  rect(80,842,1440,1,rule);rect(80,842,40*t,1,ice);
