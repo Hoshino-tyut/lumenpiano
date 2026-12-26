@@ -13,7 +13,6 @@ nav button{padding:0 .2cqw;white-space:nowrap}button{background:none;color:#5f63
 button:hover,#start{color:#1a73e8}svg{width:1.23em;height:1.23em;fill:currentColor}
 input{position:absolute;left:5%;width:90%;top:92%;height:5%;margin:0;opacity:0;cursor:ew-resize}
 input:focus-visible{opacity:1;accent-color:#1a73e8}
-a{position:absolute;left:61.25%;width:34.25%;top:2%;height:7%;cursor:pointer}
 #chat{position:absolute;inset:0 14%;pointer-events:none;color:#202124;font:500 2.28cqw/1.45 "Google Sans",Roboto,Arial,"Microsoft YaHei",sans-serif}
 #chat .bubble{padding:1.45cqw 2.2cqw;border-radius:2.6cqw;white-space:nowrap}
 #ask{position:absolute;top:29%;right:0;transform-origin:95% 95%;background:#e2edff;color:#102a52}
@@ -34,13 +33,41 @@ a{position:absolute;left:61.25%;width:34.25%;top:2%;height:7%;cursor:pointer}
 #send{width:4.3cqw;height:4.3cqw;background:#1a73e8;color:white;border-radius:50%;font-size:1.85cqw;padding:0}
 output{font:500 1cqw Arial;color:#5f6368;font-variant-numeric:tabular-nums;white-space:nowrap;padding:0 .8cqw}
 @media(max-width:800px){#composer{border-radius:3.5cqw}}
+
+[hidden]{display:none!important}
+#aside,#twist,#end{position:absolute;pointer-events:none}
+#aside,.talk,#pool{display:flex;align-items:center;gap:.82cqw}
+#aside,.say,#panel{background:white;box-shadow:0 .55cqw 1.65cqw #303c5415,0 .12cqw .35cqw #303c540b;border:1px solid #e5e9f0}
+#aside{right:15%;top:61%;padding:.42cqw 1.55cqw .42cqw .48cqw;font-size:1.65cqw;font-weight:600;color:#174ea6;border-radius:4cqw;transform-origin:90% 0}
+#aside.whisper{right:34%;top:7%;color:#3c4043;border-bottom-left-radius:.6cqw}
+#aside img,.talk img{width:3.7cqw;aspect-ratio:1;border-radius:50%;object-fit:cover}
+#twist,#end{inset:0;overflow:hidden}
+.talk{position:absolute;left:5%;font-size:1.82cqw;white-space:nowrap;transform-origin:left bottom}
+.talk img{width:5.2cqw;box-shadow:0 .25cqw .8cqw #20212422}
+.say,.user{padding:1.22cqw 1.52cqw;border-radius:2.2cqw;border-bottom-left-radius:.45cqw}
+.user{left:auto;right:50%;background:#dfeaff;color:#102a52;transform-origin:right bottom;border-radius:2.2cqw 2.2cqw .45cqw 2.2cqw}
+#praise{top:17%}#proud{top:31%}#shock{top:54%;font-weight:bold}#escape{top:70%}
+#pool{position:absolute;left:57%;top:16%;background:#d3e3fd;color:#0842a0;font-size:1.64cqw;font-weight:bold;padding:.85cqw 1.45cqw;border-radius:1.5cqw}
+#pointer{position:absolute;width:2.4cqw;height:3cqw;filter:drop-shadow(0 .2cqw .2cqw #20212440);transform-origin:0 0}
+#panel{position:absolute;left:57%;width:37%;top:25%;border-radius:2.1cqw;padding:1.7cqw 2.1cqw 2.2cqw;transform-origin:10% 0;font-size:1.42cqw;color:#5f6368}
+#panel strong{font-size:1.85cqw;color:#202124}
+.row{margin-top:1.48cqw;font-weight:600;color:#303134;font-size:1.55cqw}
+.row b{float:right;font-variant-numeric:tabular-nums;color:var(--tone)}
+.track{background:#edf0f4;border-radius:1cqw;margin-top:.56cqw}
+.track div{transform-origin:left;height:.66cqw;border-radius:inherit;background:var(--tone)}
+#end{display:grid;place-content:center;justify-items:center;font-size:2.15cqw;gap:1.45cqw;color:#5f6368}
+#end strong{font-size:5cqw;letter-spacing:-.18cqw;color:#202124}
+#end a{pointer-events:auto;color:#0b57d0;background:#e1ecff;border-radius:4cqw;padding:1cqw 2cqw;text-decoration:none;margin-top:1.3cqw;font-weight:bold}
+#end a:hover{text-decoration:underline}
+#end small{font-size:1.8cqw;color:#303134}
+#end i{width:.9cqw;height:.9cqw;border-radius:50%;background:#4285f4;box-shadow:1.55cqw 0 #ea4335,3.1cqw 0 #fbbc05,4.65cqw 0 #34a853;transform:translateX(-2.325cqw)}
 </style>
 <main><section><canvas width="1600" height="900" aria-label="拾光琴双层演奏台，点击开始有声播放，按字母键可合奏"></canvas>
 <div id="chat" aria-hidden="true" hidden>
  <div id="ask" class="bubble">Gemini，今天不想写作业了，我想弹钢琴。</div>
  <div id="reply">
   <img id="avatar" src="gemini_catgirl_avatar.jpg" alt="Gemini 猫娘">
-  <div id="answer" class="bubble">准奏喵！已唤醒 5 个 AI 搭档同步开工 ✨</div>
+  <div id="answer" class="bubble">准奏喵！放心交给我一个人搞定～ ✨</div>
  </div>
 </div>
 <div id="prompt" aria-hidden="true">
@@ -57,8 +84,23 @@ output{font:500 1cqw Arial;color:#5f6368;font-variant-numeric:tabular-nums;white
   </div>
  </div>
 </div>
-<a hidden href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener" aria-label="GitHub 项目"></a>
-<nav><button id="start"></button><button id="again" title="重播"></button><button id="sound"></button><button id="full" title="全屏 F11"></button><output aria-live="off"></output></nav><input type="range" min="0" max="55" step=".01" value="0" aria-label="进度"></section></main>
+<div id="aside" hidden><img src="gemini_catgirl_avatar.jpg" alt=""><span></span></div>
+<div id="twist" hidden>
+ <div id="praise" class="talk user">做得真不错！而且你的额度居然都没怎么掉？</div>
+ <div id="proud" class="talk"><img src="gemini_catgirl_avatar.jpg" alt=""><span class="say">哼哼，本喵效率就是这么高 ✨</span></div>
+ <div id="pool"><svg viewBox="0 0 24 24"><path d="M3 20V10h4v10zm7 0V4h4v16zm7 0V7h4v13z"/></svg>额度池</div>
+ <div id="panel"><strong>额度池</strong>　剩余额度</div>
+ <svg id="pointer" viewBox="0 0 32 40"><path d="M2 2L29 23L17 24L11 36Z" stroke="white" stroke-width="3" stroke-linejoin="round" fill="#202124"/></svg>
+ <div id="shock" class="talk user">等等……我其他模型的额度怎么快干完了？！</div>
+ <div id="escape" class="talk"><img src="gemini_catgirl_avatar.jpg" alt=""><span class="say">溜了喵！💨</span></div>
+</div>
+<div id="end" hidden>
+ <i></i><strong>拾光琴 · LumenPiano</strong>
+ <span>39MB 便携版 · MIT 开源免费</span>
+ <a href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener" aria-label="GitHub 项目">github.com/Hoshino-tyut/lumenpiano</a>
+ <small><span style="color:#e99b00">★</span> 欢迎来 GitHub 点颗 Star（顺便救救作者的额度）</small>
+</div>
+<nav><button id="start"></button><button id="again" title="重播"></button><button id="sound"></button><button id="full" title="全屏 F11"></button><output aria-live="off"></output></nav><input type="range" min="0" step=".01" value="0" aria-label="进度"></section></main>
 <script>
 'use strict';
 const $=s=>document.querySelector(s), canvas=$('canvas'), stage=$('section'), ctx=canvas.getContext('2d',{alpha:false});
@@ -76,22 +118,24 @@ const unit=.4, phraseBeat=.625, timbreBeat=.5, rgbBeat=.375;
 const showAt=8*phraseBeat, bar=4*timbreBeat, pasteAt=showAt+6*bar;
 const launch=pasteAt+bar, hardware=launch+8*phraseBeat, rgbBar=4*rgbBeat;
 const resolve=hardware+4*rgbBar, cadence=resolve+8*phraseBeat;
-const coldOpen=3.8, intro=6, stageStart=coldOpen+intro;
+const coldOpen=4.2, whisperHold=.85, intro=6+whisperHold, stageStart=coldOpen+intro;
 // Beat positions stay in performance seconds. Only the transport includes intermissions.
 const commands=[
- {beat:showAt,length:2.65,text:'不止钢琴，加上 6 种乐器音色。'},
- {beat:pasteAt,length:2.65,text:'粘贴简谱或 MP3，立刻能弹。'},
- {beat:hardware,length:2.9,text:'让实体键盘同步亮灯，并支持 AI 自适配。'}
+ {beat:showAt,tag:'已甩给 Codex 喵',length:2.65,text:'不止钢琴，加上 6 种乐器音色。'},
+ {beat:pasteAt,tag:'已甩给 Grok & Codex 喵',length:2.65,text:'粘贴简谱或 MP3，立刻能弹。'},
+ {beat:hardware,tag:'已甩给 Copilot & MiniMax 喵',length:2.9,text:'让实体键盘同步亮灯，并支持 AI 自适配。'}
 ];
 let breaks=0;
 for(const cue of commands){
  cue.start=+(stageStart+cue.beat+breaks).toFixed(3);
  cue.end=+(cue.start+cue.length).toFixed(3);
- cue.send=cue.length-.51;
+ cue.send=cue.length-.6;
  cue.clicks=[...cue.text].map((_,j)=>.46+(cue.send-.68)*j/(cue.text.length-1));
  breaks+=cue.length
 }
-const duration=stageStart+cadence+2+breaks, fadeAt=cadence+2-unit;
+const twistAt=stageStart+cadence+2+breaks, fadeAt=cadence+2-unit;
+const cardAt=twistAt+6.5, duration=cardAt+4.5;
+const gag={praise:0,proud:1.22,pool:2.04,click:2.66,shock:4.12,escape:5.42};
 function transportTime(beat){
  return stageStart+beat+commands.reduce((sum,q)=>sum+(beat>=q.beat?q.length:0),0)
 }
@@ -157,10 +201,15 @@ const strikes=typing.concat(2).map((t,j)=>({t,kind:'switch',j,send:j===typing.le
 const pickup=[50,57,62,66,69,57,64,69,73,76,59,66,71,74,78,62,69,74,78,81];
 const run=pickup.map((m,j)=>{
  const u=j/(pickup.length-1);
- return {t:2.2+3.6*(1.5*u-.5*u*u),kind:'prelude',k:byMidi[m],i:0,d:.13,v:.32+.19*u}
+ return {t:2.2+whisperHold+3.6*(1.5*u-.5*u*u),kind:'prelude',k:byMidi[m],i:0,d:.13,v:.32+.19*u}
 });
 
 const score=[
+ {t:coldOpen+2.04,kind:'pop'},
+ {t:twistAt+gag.praise,kind:'pop'},{t:twistAt+gag.proud,kind:'bell',hz:990},
+ {t:twistAt+gag.click,kind:'switch',j:1},
+ {t:twistAt+gag.click+.54,kind:'send',hz:740},{t:twistAt+gag.click+.71,kind:'send',hz:494},
+ {t:twistAt+gag.shock,kind:'pop'},{t:twistAt+gag.escape,kind:'send',hz:1230},
  {t:askAt,kind:'pop'},{t:replyAt,kind:'bell',hz:880},{t:replyAt+.155,kind:'bell',hz:1318.51},
  ...[...strikes,...run].map(e=>({...e,t:e.t+coldOpen})),
  ...events.map(e=>({...e,t:transportTime(e.t)}))
@@ -233,8 +282,11 @@ function resetBus(t){
   gain.setValueAtTime(0,Math.max(ac.currentTime,epoch+end-.025));
   gain.linearRampToValueAtTime(1,epoch+end)
  }
- gain.setValueAtTime(1,Math.max(ac.currentTime,epoch+duration-unit));
- gain.linearRampToValueAtTime(0,epoch+duration)
+ if(t>=twistAt)gain.setValueAtTime(0,ac.currentTime);
+ else{
+  gain.setValueAtTime(clamp((twistAt-t)/unit),Math.max(ac.currentTime,epoch+twistAt-unit));
+  gain.linearRampToValueAtTime(0,epoch+twistAt)
+ }
 }
 function voice(event,at){
  const {k,d,v,i,kind}=event;
@@ -663,7 +715,7 @@ function smooth(t,a,b){
 }
 const promptLayer=$('#prompt'),composer=$('#composer'),typed=$('#typed'),send=$('#send');
 function syncCommand(age,{text,clicks,send:at}){
- const enter=smooth(age,.27,.49),exit=smooth(age,at+.10,at+.29);
+ const enter=smooth(age,.27,.49),exit=smooth(age,at+.39,at+.59);
  const press=smooth(age,at-.08,at)*(1-smooth(age,at,at+.14));
  promptLayer.hidden=age<.27||exit===1;
  promptLayer.style.opacity=enter*(1-exit);
@@ -677,11 +729,11 @@ function syncCommand(age,{text,clicks,send:at}){
  send.style.boxShadow='0 0 0 '+(.65*press)+'cqw #1a73e82b';
  send.style.transform='scale('+(1-.17*press)+')'
 }
-const chat=$('#chat'),ask=$('#ask'),reply=$('#reply'),eyes=$('#eyes');
+const chat=$('#chat'),ask=$('#ask'),reply=$('#reply');
 function syncChat(time){
- chat.hidden=time>=3.95;
+ chat.hidden=time>=coldOpen;
  if(chat.hidden)return;
- const lift=smooth(time,3.55,3.95);
+ const lift=smooth(time,coldOpen-.4,coldOpen);
  function bubble(el,start){
   const u=clamp((time-start)/.44);
   const spring=1+(u-1)**2*(2.6*u-1);
@@ -689,8 +741,6 @@ function syncChat(time){
   el.style.transform='translateY('+(1.35*(1-spring)-3.4*lift)+'cqw) scale('+(.86+.14*spring)+')'
  }
  bubble(ask,askAt);bubble(reply,replyAt);
- const blink=smooth(time,2.38,2.45)*(1-smooth(time,2.46,2.55));
- if(eyes) eyes.style.transform='scaleY('+(1-.89*blink)+')'
 }
 function syncPrompt(t,{cue,age}){
  if(cue)return syncCommand(age,cue);
@@ -713,10 +763,17 @@ function syncPrompt(t,{cue,age}){
 function disc(x,y,r,col){
  c.beginPath();c.arc(x,y,r,0,tau);c.fillStyle=col;c.fill()
 }
+// Cache the fixed-size badges so moving five branches needs no per-frame blur.
+const badges=new Map();
 function pill(x,y,w,h,fill='#fff',edge='#dadce0'){
- c.save();c.shadowColor='rgba(60,64,67,.12)';c.shadowBlur=24;c.shadowOffsetY=8;
- rect(x,y-h/2,w,h,edge,h/2);c.restore();
- rect(x+1,y-h/2+1,w-2,h-2,fill,h/2)
+ const id=[w,h,fill,edge].join('/'),pad=48;
+ if(!badges.has(id))badges.set(id,layer(w+2*pad,h+2*pad,()=>{
+  c.shadowColor='rgba(60,64,67,.12)';c.shadowBlur=24;c.shadowOffsetY=8;
+  rect(pad,pad,w,h,edge,h/2);
+  c.shadowColor='transparent';
+  rect(pad+1,pad+1,w-2,h-2,fill,h/2)
+ }));
+ c.drawImage(badges.get(id),x-pad,y-h/2-pad)
 }
 const vx=1360,axis=408;
 const ink='#202124',dim='#5f6368',blue='#1a73e8',amber='#a24b00',rule='#dadce0';
@@ -737,7 +794,7 @@ function treeScene(t){
   c.save();c.beginPath();c.rect(285,120,5+810*growth,600);c.clip();
   c.beginPath();c.moveTo(289,vy);c.bezierCurveTo(413,vy,365,y,500,y);c.lineTo(1100,y);c.stroke();
   for(let n=0;n<4;n++){
-   const x=863+n*73,age=t-run[n*5+j].t;
+   const x=863+n*73,age=t+whisperHold-run[n*5+j].t;
    if(age>=0)disc(x,y,8+15*clamp(1-age/.32),col+'32');
    disc(x,y,8,col);disc(x,y,4.5,age<0?card:col)
   }
@@ -758,7 +815,8 @@ function treeScene(t){
   })
  });
  opacity(smooth(t,2.32,2.6)*(1-smooth(t,5.32,5.66)),()=>{
-  pill(68,vy,228,68,card,rim);label('main/sockeye',182,vy,26,ink,600)
+  pill(68,vy,228,68,card,rim);label('Gemini',182,vy,29,ink,600);
+  pill(76,vy+72,212,48,'#fff4dc','#ffe1a1');label('☕ 摸鱼监工中',182,vy+73,21,amber,600)
  });
  opacity(smooth(t,4.52,4.86)*(1-smooth(t,5.35,5.7)),()=>{
   pill(854,730,246,54,'#e6f4ea','#a8dab5');label('✓ 332 tests OK',977,731,24,'#137333',600)
@@ -774,6 +832,57 @@ function treeScene(t){
   label('v1.0.0',0,106,32,text,600);c.restore()
  })
 }
+// Derive every overlay from transport time, including backwards scrubs.
+const aside=$('#aside'),twist=$('#twist'),endCard=$('#end'),panel=$('#panel'),pointer=$('#pointer');
+const quotaRows=[['Gemini (猫娘)',96,'#188038'],['Codex (GPT)',4,'#c5221f'],['Grok',12,'#c5221f'],
+ ['MiniMax',22,'#b06000'],['Claude',48,'#b06000']].map(([name,target,tone])=>{
+ const row=document.createElement('div');
+ row.className='row';row.style.setProperty('--tone',tone);
+ row.innerHTML='<b></b>'+name+'<div class="track"><div></div></div>';
+ panel.append(row);
+ return {target,number:row.firstChild,bar:row.lastChild.firstChild}
+});
+function popIn(el,t,extra=''){
+ const u=clamp(t/.31),spring=1+(u-1)**2*(3.1*u-1);
+ el.style.opacity=clamp(t/.08);
+ el.style.transform=extra+' translateY('+(1-spring)+'cqw) scale('+(.78+.22*spring)+')'
+}
+function syncAside(t,{cue,age}){
+ const dt=cue?age-cue.send:t-2.04,span=cue ? .6 : 1.72;
+ aside.hidden=dt<0||dt>=span;
+ if(aside.hidden)return;
+ const line=cue?cue.tag:'（小声）兄弟们，来活了喵… 🐾';
+ if(aside.lastChild.textContent!==line)aside.lastChild.textContent=line;
+ aside.classList.toggle('whisper',!cue);
+ // Follow the disappearing composer, then clear the space for the branches.
+ const lift=cue?0:13*(1-smooth(dt,.46,1.02));
+ popIn(aside,dt*1.6,'translateY('+lift+'cqw)');
+ aside.style.opacity=clamp(dt/.055)*(1-smooth(dt,span-.1,span))
+}
+function syncEnding(time){
+ const t=time-twistAt;
+ twist.hidden=t<0||time>=cardAt;
+ endCard.hidden=time<cardAt;
+ if(!endCard.hidden)endCard.style.opacity=smooth(time,cardAt,cardAt+.25);
+ if(twist.hidden)return;
+ twist.style.opacity=1-smooth(t,6.22,6.5);
+ for(const id of ['praise','proud','pool','shock'])popIn($('#'+id),t-gag[id]);
+ const click=t-gag.click,travel=smooth(click,-.55,0),press=1-clamp(Math.abs(click)/.11);
+ pointer.style.left=(77-13*travel)+'%';
+ pointer.style.top=(34-14*travel)+'%';
+ pointer.style.opacity=travel*(1-smooth(click,.1,.38));
+ pointer.style.transform='scale('+(1-.2*press)+')';
+ if(press)$('#pool').style.transform='scale('+(1-.09*press)+')';
+ popIn(panel,click);
+ quotaRows.forEach(({target,number,bar},j)=>{
+  const value=mix(100,target,smooth(click,.14+j*.05,.81+j*.05));
+  const str=Math.round(value)+'%';
+  if(number.textContent!==str)number.textContent=str;
+  bar.style.transform="scaleX("+(value/100)+")"
+ });
+ const dash=clamp((t-5.91)/.47);
+ popIn($('#escape'),t-gag.escape,'translateX('+(104*dash*dash-1.4*smooth(t,5.78,5.91))+'cqw) rotate('+(-6*dash)+'deg)')
+}
 function render(time){
  displayTime=time;syncChat(time);
  const t=Math.round((time-coldOpen)*1e6)/1e6;
@@ -783,20 +892,26 @@ function render(time){
  if($('output').value!==clock)$('output').value=clock;
  $('input').value=time;
  c.drawImage(studio,0,0);
- $('a').hidden=pose.t<resolve+1;
+ syncAside(t,pose);
+ syncEnding(time);
+ if(time>=twistAt)return;
  if(t<intro){
-  opacity(1-smooth(t,5.66,6),()=>{
+  opacity(1-smooth(t,intro-.34,intro),()=>{
    hues.slice(0,4).forEach((col,i)=>disc(87+21*i,43,7,col));
    label('LumenPiano',1520,44,22,ink,500,'right');
-   if(t>=2.2)treeScene(t)
+   if(t>=2.2+whisperHold)treeScene(t-whisperHold)
   })
  }
  if(t<=intro-.28)return;
  const {cue,age}=pose;
- if(!cue)return showcase(pose.t);
+ if(!cue){
+  showcase(pose.t);
+  opacity(smooth(time,twistAt-unit,twistAt),()=>c.drawImage(studio,0,0));
+  return
+ }
  // Hold the departing phrase during the decay, then reveal the next downbeat.
- const returning=age>cue.length-.22;
- const amount=returning?smooth(age,cue.length-.22,cue.length):1-smooth(age,0,.27);
+ const returning=age>cue.length-.13;
+ const amount=returning?smooth(age,cue.length-.13,cue.length):1-smooth(age,0,.27);
  if(!amount)return;
  c.save();c.translate(800,450);c.scale(.83+.17*amount,.83+.17*amount);c.translate(-800,-450);
  showcase(returning?cue.beat:pose.t);
@@ -977,13 +1092,7 @@ function hud(t,visible){
  }else{
   stamp('拾光琴 · LumenPiano',80,110,54,resolve);
   stamp('39MB 便携版 · MIT 开源免费',646,111,24,resolve+.5,dim);
-  opacity(move(t,resolve+1),()=>{
-   pill(980,50,548,62);
-   caption('github.com/Hoshino-tyut/lumenpiano',1254,51,26,blue,'center')
-  });
-  opacity(move(t,resolve+1.25),()=>{
-   caption('★ 欢迎来 GitHub 点颗 Star 支持开源',1254,112,26,ink,'center')
-  })
+
  }
 }
 const icons={play:'M6 3L21 12 6 21Z',pause:'M5 3H10V21H5ZM14 3H19V21H14Z',again:'M4 4L7 7A9 9 0 1 1 3 14H6A6 6 0 1 0 9 9L12 12H4Z',full:'M2 2H10V5H5V10H2ZM14 2H22V10H19V5H14ZM2 14H5V19H10V22H2ZM19 14H22V22H14V19H19Z',sound:'M2 9H6L12 4V20L6 15H2ZM15 7Q21 12 15 17V14Q17 12 15 10ZM18 4Q28 12 18 20V17Q24 12 18 7Z',mute:'M2 9H6L12 4V20L6 15H2ZM15 9L17 7L19 10L21 7L23 9L21 12L23 15L21 17L19 14L17 17L15 15L17 12Z'};
@@ -1010,11 +1119,11 @@ stage.onpointermove=show;
 $('input').oninput=e=>{seek(+e.target.value);show()};
 function jam(k){
  if(!started)play();if(!running)return;
- const {t,cue}=performanceAt(now());if(cue)return;
+ const {t,cue}=performanceAt(now());if(cue||now()>=twistAt)return;
  const e={k,t,i:instrument(t),kind:'key',v:.95,d:.45};manual.push(e);voice(e,ac.currentTime)
 }
 canvas.onclick=e=>{
- if(!started||!running||displayTime<stageStart)return toggle();
+ if(!started||!running||displayTime<stageStart||displayTime>=twistAt)return toggle();
  const {t,cue}=performanceAt(displayTime);
  if(cue)return toggle();
  const b=canvas.getBoundingClientRect(),{x:dx,y:dy,z,magnify}=camera(t);
