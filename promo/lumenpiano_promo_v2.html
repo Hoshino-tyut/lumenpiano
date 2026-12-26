@@ -7,7 +7,7 @@
 *{box-sizing:border-box}body,main{margin:0;background:#020610;color:white;display:grid;place-items:center;height:100dvh;width:100%;overflow:hidden;font-family:Arial,"Microsoft YaHei",sans-serif}
 section{width:min(100vw,177.77778dvh);aspect-ratio:16/9;position:relative;container-type:inline-size;user-select:none}
 canvas{width:100%;height:100%;display:block;touch-action:manipulation}
-nav{position:absolute;bottom:1%;left:2%;right:2%;display:flex;align-items:center;gap:.6cqw;transition:opacity .25s}
+nav{position:absolute;bottom:1%;left:2%;right:2%;display:flex;align-items:center;gap:.6cqw;transition:opacity .4s cubic-bezier(.22,1,.36,1)}
 .hide nav:not(:has(:focus-visible)){opacity:0;pointer-events:none} .hide{cursor:none}nav{cursor:auto}
 button{background:#08182dc9;color:#eefaff;border:1px solid #96dfff44;border-radius:3em;height:2.65cqw;min-width:2.65cqw;display:flex;align-items:center;justify-content:center;gap:.5em;font:bold 1cqw Arial,"Microsoft YaHei";padding:0 .65em;cursor:pointer}
 button:hover{background:#17415c}svg{width:1.23em;height:1.23em;fill:currentColor}
@@ -16,7 +16,7 @@ a{position:absolute;left:30%;width:40%;top:25%;height:7%;cursor:pointer}
 </style>
 <main><section><canvas width="1600" height="900" aria-label="拾光琴双层演奏台，点击开始有声播放，按字母键可合奏"></canvas>
 <a hidden href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener" aria-label="GitHub 项目"></a>
-<nav><button id="start"></button><button id="again" title="重播"></button><time></time><input type="range" min="0" max="29.99" step=".01" value="0" aria-label="进度"><button id="sound"></button><button id="full" title="全屏 F11"></button></nav></section></main>
+<nav><button id="start"></button><button id="again" title="重播"></button><time></time><input type="range" min="0" max="30" step=".01" value="0" aria-label="进度"><button id="sound"></button><button id="full" title="全屏 F11"></button></nav></section></main>
 <script>
 'use strict';
 const $=s=>document.querySelector(s), canvas=$('canvas'), stage=$('section'), ctx=canvas.getContext('2d',{alpha:false});
@@ -29,7 +29,16 @@ function key(m,l,u,b=false){
 [...'ZXCVBNMASDFGHJKLQWERTYUIOP'].forEach((l,i)=>key(48+12*Math.floor(i/7)+[0,2,4,5,7,9,11][i%7],l,i+.5));
 [61,63,66,68,70,73,75,78,80,82,85,87].forEach((m,i)=>key(m,'1234567890-='[i],keys.filter(k=>!k.b&&k.m<m).length,true));
 const names=['钢琴','电钢琴','八音盒','吉他','管风琴','弦乐'],tints=[ice,'#939aff','#ffb0ec','#ffc178','#b697ff','#65ffca'];
-const instrument=t=>t<4?0:t<13?Math.floor((t-4)/1.5):0;
+// AudioContext seconds, first beat at zero. Section tempos vary, motion durations do not.
+const unit=.4, showAt=8*.5, bar=4*.375, pasteAt=showAt+6*bar;
+const launch=pasteAt+1.8, hardware=launch+8*.525, resolve=hardware+4*bar;
+const instrument=t=>t<showAt||t>=pasteAt?0:Math.floor((t-showAt)/bar);
+const easeOutQuart=x=>1-(1-clamp(x))**4;
+const move=(t,start,units=1)=>easeOutQuart((t-start)/(units*unit));
+const mix=(a,b,u)=>a+(b-a)*u;
+function color(a,b,u){
+ return '#'+[1,3,5].map(i=>Math.round(mix(parseInt(a.slice(i,i+2),16),parseInt(b.slice(i,i+2),16),u)).toString(16).padStart(2,'0')).join('');
+}
 const events=[];
 function note(t,m,d=.32,v=.6,i=instrument(t),kind='key'){
  if(!byMidi[m])throw Error(m);
@@ -48,23 +57,23 @@ function canon(t,beat,n,offset=0){
   note(a+beat*.73,h[3],beat*.38,.36);
  }
 }
-canon(0,.5,8);canon(4,.375,24,8);
-[62,69,74,78].forEach((m,i)=>note(13+i*.16,m,1,.56));
+canon(0,.5,8);canon(showAt,.375,24,8);
+[62,69,74,78].forEach((m,i)=>note(pasteAt+i*.16,m,1,.56));
 // The pasted degrees are syncopated inner voices under the continuing Canon.
 const pasteTimes=[14.8,14.96,15.55,15.72,16.3,16.49,17.05];
 [62,62,69,69,71,71,69].forEach((m,i)=>note(pasteTimes[i],m,i===6?1:.14,.55,1));
 for(let j=0;j<8;j++){
- const t=14.8+j*.525;
+ const t=launch+j*.525;
  note(t,melody[j],.49,.9);note(t,chords[j][0],.45,.66);
  for(const m of chords[j].slice(1,4))note(t,m,.54,.22,5,'pad');
  note(t,50,.12,.7,0,'kick');
 }
 for(let j=0;j<16;j++){
- const h=chords[j%8],t=19+j*.375;
+ const h=chords[j%8],t=hardware+j*.375;
  for(let i=0;i<5;i++)note(t+i*.075,h[j%2?5-i:i],.31,i===0?.77:.46,j>=12?1:0);
  note(t,h[0],.36,.46,5,'pad');
 }
-canon(25,.5,8);
+canon(resolve,.5,8);
 [50,57,62,66,69,74,78,86].forEach((m,i)=>note(29+i*.069,m,.92-i*.06,.62));
 events.sort((a,b)=>a.t-b.t);
 let ac,bus,master,noise,epoch,cursor=0,started=false,muted=false,running=true,origin=performance.now()/1000,held=0;
@@ -126,7 +135,7 @@ function schedule(){
 }
 setInterval(schedule,25);
 function seek(t){
- held=t;origin=performance.now()/1000-t;
+ manual=[];held=t;origin=performance.now()/1000-t;
  if(started){resetBus();epoch=ac.currentTime-t;cursor=events.findIndex(e=>e.t>=t-.001);if(cursor<0)cursor=events.length;schedule()}
 }
 function play(t=0){
@@ -146,10 +155,12 @@ function layer(w,h,draw){
  const el=document.createElement('canvas');el.width=w;el.height=h;
  const prev=c;c=el.getContext('2d');draw();c=prev;return el
 }
-const glows={};
+const glows=new Map();
 function glow(x,y,w,h,col,a){
  if(a<=0)return;
- const sprite=glows[col]??=layer(192,192,()=>{const g=c.createRadialGradient(96,96,0,96,96,96);[ 'ff','9f','40','10','00'].forEach((b,i)=>g.addColorStop(i*.25,col+b));rect(0,0,192,192,g)});
+ let sprite=glows.get(col);
+ if(!sprite){sprite=layer(192,192,()=>{const g=c.createRadialGradient(96,96,0,96,96,96);[ 'ff','9f','40','10','00'].forEach((b,i)=>g.addColorStop(i*.25,col+b));rect(0,0,192,192,g)});
+ if(glows.size>=48)glows.delete(glows.keys().next().value);glows.set(col,sprite)}
  const old=c.globalAlpha;c.globalAlpha*=clamp(a);c.drawImage(sprite,x-w,y-h,w*2,h*2);c.globalAlpha=old
 }
 function add(fn){c.save();c.globalCompositeOperation='lighter';fn();c.restore()}
@@ -162,7 +173,7 @@ function piano(k,a=0){
  rect(2,h-9,w-4,2,b?'#475677':'#f7ffff',1);
  rect(1,1,2,h-13,b?'#6685a9':'#ffffff85');
  if(a){c.globalAlpha=a;rect(0,0,w,h,grad(0,h,white,col,col),4);rect(0,h-7,w,4,white);c.globalAlpha=1}
- label(k.l,w/2,h-24,b?14:19,b||a>.45?white:'#253b55',700);c.restore()
+ label(k.l,w/2,h-24,b?14:19,b?white:color('#253b55',white,a),700);c.restore()
 }
 const rows=[
  ['Esc',...'1234567890-=',['Back',2]],
@@ -184,14 +195,16 @@ function cap({x,y,w,h,l,k},a=0,wave=0){
  c.globalAlpha=Math.max(a,wave);rect(left,0,w,h+1,col,6);rect(left+3,1,w-6,h-8,grad(0,h,'#ffffffac',col,col),5);
  rect(left+4,h-4,w-8,3,white);c.globalAlpha=1
  }
- if(l)label(l,0,h/2-3,l.length>1?14:20,a?white:k?'#e2edff':'#91a7c4',600);
+ if(l)label(l,0,h/2-3,l.length>1?14:20,k?color('#e2edff',white,a):'#91a7c4',600);
  else{rect(-38,14,76,2,'#6dbde4',2);rect(-13,14,26,2,ice)}
  c.restore()
 }
-function deck(){
+const upper=layer(1600,900,()=>{
  rect(42,401,1516,166,grad(401,166,'#415674','#030715','#050a12','#26354c'),13);
  rect(52,412,1496,145,'#030911',6);
  keys.forEach(k=>piano(k));
+});
+const lower=layer(1600,900,()=>{
  glow(800,816,763,80,'#1970ff',.35);
  function shell(y,fill){
  c.beginPath();c.moveTo(269,593+y);c.lineTo(1331,593+y);c.lineTo(1398,830+y);c.quadraticCurveTo(1401,847+y,1383,847+y);c.lineTo(217,847+y);c.quadraticCurveTo(199,847+y,202,830+y);c.closePath();c.fillStyle=fill;c.fill()
@@ -206,16 +219,24 @@ function deck(){
  caps.push(data);cap(data);u+=n
  })
  })
+});
+// Precompute the soft focal planes. Only the light and key response change per frame.
+function soft(src){
+ return layer(1600,900,()=>{c.filter='blur(3px)';c.drawImage(src,0,0)});
 }
-const base=layer(1600,900,()=>{rect(0,0,1600,900,grad(0,900,'#030816','#07152b','#042244','#071328','#030713'));glow(800,402,940,350,'#114285',.6);deck()});
+const softUpper=soft(upper),softLower=soft(lower);
+const base=layer(1600,900,()=>{
+ rect(0,0,1600,900,grad(0,900,'#030816','#07152b','#042244','#071328','#030713'));
+ glow(800,402,940,350,'#114285',.6);
+});
 function sea(t,tint){
  add(()=>{
  glow(800,354,960,305,tint,.125);
- glow(301,389,524,119,blue,.27);glow(1290,391,529,108,t>=19?gold:tint,.21);
+ glow(301,389,524,119,blue,.27);glow(1290,391,529,108,tint,.21);
  for(let i=1;i<460;i++){
  const x=rnd(i)*1600,y=(rnd(i+500)*410+410-t*(3+i%8))%410;
  const a=.46+.41*sin(i+t*2);
- c.globalAlpha=a*clamp(y/130);rect(x,y,1+i%3*.6,1+i%3*.6,i%4?blue:ice);
+ c.globalAlpha=a*clamp(y/130)*clamp((410-y)/45);rect(x,y,1+i%3*.6,1+i%3*.6,i%4?blue:ice);
  if(i%8===0)glow(x,y,8,8,tint,.5)
  }
  c.globalAlpha=1;
@@ -233,21 +254,21 @@ function sea(t,tint){
  }
  })
 }
-function drop(e,t){
+function drop(e,t,energy){
  const dt=e.t-t,k=e.k,x=k.x,y=409-dt*305,h=Math.min(145,e.d*305),col=k.c===gold?'#ffab54':'#31caff',w=k.b?19:29;
  if(y+h<0||y-h>420)return;
- c.globalAlpha=clamp((y+8)/175);
+ c.globalAlpha=energy*clamp((y-155)/180);
  glow(x,y-15,58,94,col,.28);
  rect(x-w/2,y-h,w,h,grad(y-h,h,col+'0c',col+'91',col),w/2);
  rect(x-w/2+2,y-h+6,2,h-14,col,2);
  glow(x,y-10,19,20,col,.78);rect(x-4,y-16,8,12,'#e8ffff',4);
  c.globalAlpha=1
 }
-function splash(k,s,v,big){
- const x=k.x,col=k.c===blue?'#39caff':gold,fade=(1-s)**2*v;
+function splash(k,s,v,strength){
+ const x=k.x,col=k.c===blue?'#39caff':gold,fade=(1-easeOutQuart(s))*v;
  glow(x,407,173,85,col,fade);glow(x,406,70,166,col,fade*.67);
  for(let j=0;j<2;j++){
- const r=(s+.06)* (big?780:263)*(1-j*.28);
+ const r=(s+.06)* mix(263,780,strength)*(1-j*.28);
  c.beginPath();c.ellipse(x,402-j*4,r,r*.105,0,0,tau);c.globalAlpha=clamp(fade);c.strokeStyle=col;c.lineWidth=2;c.stroke()
  }
  for(let i=0;i<32;i++){
@@ -257,90 +278,182 @@ function splash(k,s,v,big){
  }
  c.globalAlpha=1
 }
-let manual=[];
+let manual=[],displayTime=0;
+// One lens track. The near keyboard travels further as the camera approaches.
+const poses=[
+ // cue, duration in units, scale, pan, lift, piano softness, keyboard softness, near magnification
+ [0,0,1,0,0,.05,.18,1],
+ [0,9,1.026,6,5,0,.46,1],
+ [showAt,12,1.04,-5,8,0,.57,1],
+ [showAt+3*bar,10,1.03,5,6,.04,.46,1],
+ [pasteAt,4,1.02,0,6,.38,.58,1],
+ [launch,9,1.037,0,-6,0,.22,1.02],
+ [hardware,11,1.048,0,-67,.49,0,1.16],
+ [hardware+3*bar,3,1.04,0,-57,.39,0,1.13],
+ [resolve,9,1,0,0,.08,.14,1]
+];
+function camera(t){
+ let p=poses[0].slice(2);
+ for(const [start,d,...target] of poses.slice(1)){
+  if(t<start)break;
+  const u=move(t,start,d);
+  p=p.map((v,i)=>mix(v,target[i],u));
+ }
+ const [z,x,y,far,near,magnify]=p;
+ return {z,x,y,far,near,magnify};
+}
+function opacity(a,fn){
+ if(a<=0)return;
+ c.save();c.globalAlpha*=clamp(a);fn();c.restore()
+}
+function palette(t){
+ const i=instrument(t);
+ if(t>=pasteAt)return {pos:5,tint:color(tints[5],ice,move(t,pasteAt,2))};
+ const u=move(t,showAt+i*bar,2),prev=Math.max(0,i-1);
+ return {pos:mix(prev,i,u),tint:color(tints[prev],tints[i],u)};
+}
+function surge(t){
+ const u=move(t,launch,3),power=move(t,launch,.5)*(1-move(t,launch+unit,4));
+ if(!power)return;
+ const x=mix(1113,800,u),y=mix(141,406,u);
+ glow(x,y,132+590*u,95,ice,power*.84);
+ glow(x,y,105+385*u,36-22*u,white,power*.8);
+ for(let j=0;j<40;j++){
+  const spread=(rnd(j+23)-.5)*1400;
+  const v=move(t,launch,3+rnd(j)*2);
+  const px=mix(1113,800+spread,v),py=mix(141,406,v)-v*(1-v)*rnd(j+65)*286;
+  glow(px,py,7,15,ice,power);
+ }
+}
 function render(t){
- const ins=instrument(t),tint=tints[ins],big=t>=19&&t<25;
- c.drawImage(base,0,0);sea(t,tint);
+ displayTime=t;
+ const lens=camera(t),{pos,tint}=palette(t);
+ const climax=move(t,hardware,3)*(1-move(t,resolve,5));
+ const settle=move(t,resolve,6);
  const hits={},lights={},visible=[];
  for(const e of [...events,...manual]){
- const dt=e.t-t,l=e.k.l;
- if(e.kind!=='key'||dt>1.45||dt< -1.1)continue;
- visible.push(e);
- if(dt<=0)hits[l]=Math.max(hits[l]||0,clamp((e.d+dt+.18)*4));
- if(dt<=.15)lights[l]=Math.max(lights[l]||0,clamp((e.d+dt+.12)*6))
+  const dt=e.t-t,l=e.k.l;
+  if(e.kind!=='key'||dt>1.45||dt< -1.1)continue;
+  visible.push(e);
+  const release=1-move(t,e.t+e.d,1);
+  hits[l]=Math.max(hits[l]||0,move(t,e.t,.5)*release);
+  const lead=e.t>=launch&&e.t<launch+unit?launch:e.t-unit/2;
+  lights[l]=Math.max(lights[l]||0,move(t,lead,.5)*release);
  }
+ c.drawImage(base,0,0);
+ c.save();
+ c.translate(800+lens.x,450+lens.y);c.scale(lens.z,lens.z);c.translate(-800,-450);
+ sea(t,tint);
  c.save();c.beginPath();c.rect(0,0,1600,414);c.clip();
  add(()=>{
- for(const e of visible){
- if(e.t<14.8||t>=14.8)drop(e,t);
- const s=(t-e.t+.035)/.95;
- if(s>=0&&s<1&&e.t<=t)splash(e.k,s,e.v*1.5,big)
- }
- if(t<.76)for(const m of [50,57,78])splash(byMidi[m],.19+t,.85,false);
- if(big){
- const u=(t-19)%1.5;
- for(const sign of [-1,1])glow(800+sign*(1-u)*673,392,275,109,sign<0?blue:gold,.69);
- glow(800,390,490,161,ice,clamp(1-Math.abs(u-1)*5))
- }
+  for(const e of visible){
+   const energy=e.t>=launch?move(t,launch,2):1;
+   drop(e,t,energy*(1-.57*settle));
+   const age=t-e.t;
+   if(age>=0&&age<1)splash(e.k,age,e.v*1.6*move(t,e.t,.5)*(1-.48*settle),climax)
+  }
  });
  c.restore();
+ c.drawImage(upper,0,0);
  keys.forEach(k=>{if(hits[k.l]||k.b)piano(k,hits[k.l])});
- rect(55,408,1490,4,ice);add(()=>{
- glow(800,408,1120,16,ice,.47);
- for(const k of keys)if(hits[k.l]){glow(k.x,415,97,35,k.c,hits[k.l]);glow(k.x,411,33,13,white,hits[k.l])}
+ opacity(lens.far,()=>c.drawImage(softUpper,0,0));
+ rect(55,408,1490,4,tint);
+ add(()=>{
+  glow(800,408,1120,25,tint,.57);
+  glow(800,462,1000,123,tint,.13);
+  for(const k of keys)if(hits[k.l]){
+   glow(k.x,415,97,35,k.c,hits[k.l]);glow(k.x,411,33,13,white,hits[k.l])
+  }
  });
+ c.translate(800,580);c.scale(lens.magnify,lens.magnify);c.translate(-800,-580);
+ c.drawImage(lower,0,0);
+ // Each four-beat phrase sends a paired wave out from the space bar.
  for(const p of caps){
- const a=lights[p.l]||0,w=big?clamp(1-Math.abs(Math.abs(p.x-800)-560*(1-(t-19)%1.5))/110)*.42:0;
- if(a||w){add(()=>glow(p.x,p.y+20,104,71,p.k?.c||ice,.59*(a+w)));cap(p,a,w)}
+  const a=lights[p.l]||0;
+  let w=0;
+  for(let j=0;j<4;j++){
+   const start=hardware+j*bar+unit*(Math.abs(p.x-800)/580+(800-p.y)/350);
+   w+=move(t,start,1)*(1-move(t,start+unit,2));
+  }
+  w*=.62;
+  if(a||w){
+   add(()=>glow(p.x,p.y+20,104,71,p.k?.c||(p.x<800?blue:gold),.59*(a+w)));
+   cap(p,a,w)
+  }
  }
- hud(t,ins,tint);
+ opacity(lens.near,()=>c.drawImage(softLower,0,0));
+ add(()=>{
+  glow(800,719,865,191,tint,.105);
+  glow(800,837,786,26,tint,.26);
+ });
+ c.restore();
+ hud(t,pos,tint);
 }
-function hud(t,i,tint){
- rect(0,0,1600,316,grad(0,316,'#030917ee','#030917ad','#03091700'));
- [23,34,26,16].forEach((h,j)=>rect(55+j*10,51-h/2,7,h,j===3?gold:ice,3));
- label('LumenPiano',108,52,27,white,700,'left');
- for(let j=0;j<6;j++){const h=6+17*Math.abs(sin(t*7+j));rect(1342+j*6,52-h/2,3,h,tint,2)}
- label('Canon in D',1542,52,24,'#dbeaff',500,'right');
- c.save();c.shadowColor='#020819';c.shadowBlur=16;
- if(t<4){
- const scale=1+.027*Math.exp(-t*5)+.006*sin(t*12);
- c.translate(800,138);c.scale(scale,scale);
- label('键盘亮到哪，',53,0,78,white,900,'right');label('就按到哪',40,0,78,ice,900,'left')
- }else if(t<13){
- const x=400+i*160;
- glow(x,137,210,134,tint,.26);
- rect(316,95,968,84,'#071428ec',42);
- rect(x-75,102,150,70,tint,36);
- names.forEach((s,j)=>label(s,400+j*160,138,31,j===i?'#061127':'#c9d9f3',700));
- }else if(t<19){
- const u=t-13;
- if(u<1.8){
- rect(355,90,890,100,'#8ee8ff',21);rect(357,92,886,96,'#09152a',20);
- const txt=u<.28?'粘贴简谱':'1  1  5  5  6  6  5  -';
- label(txt,404,142,38,u<.28?'#aabbcc':white,600,'left');
- rect(u<.28?565:725,119,3,43,ice);
- const down=Math.abs(u-1.4)<.085;
- rect(996,102+down*4,234,76,down?white:ice,15);label('立刻开弹',1113,141+down*4,32,'#031429');
- const r=clamp((u-.49)/.81);c.save();c.translate(703+459*r,154+41*sin(r*Math.PI)+3*r);
- c.beginPath();for(const [x,y] of [[0,0],[4,39],[14,29],[23,44],[31,40],[22,25],[36,24]])c.lineTo(x,y);
- c.closePath();c.strokeStyle='#041124';c.lineWidth=4;c.stroke();c.fillStyle=white;c.fill();c.restore()
- }else{
- const beat=(u-1.8)/.525,idx=pasteTimes.filter(a=>a<=t).length-1;
- for(const [j,l] of [...'1155665-'].entries())label(l,576+64*j,110,46,j===idx?ice:white,700);
- ['鼓点','和弦'].forEach((s,j)=>{
- const x=692+j*174;glow(x,176,54,43,j?gold:ice,1-beat%1);rect(x-6,170,13,13,j?gold:ice,8);label(s,x+54,177,25);
- })
- }
- label('支持 MIDI / MusicXML / MP3 一键转 MIDI',800,245,31)
- }else if(t<25){
- rect(571,65,458,66,'#102239ee',33);label('T88 有线 & OpenRGB 通用',800,99,30,ice);
- label('内置 AI 提示词一键适配你的键盘',800,200,56,white,800)
- }else{
- label('拾光琴 · LumenPiano',800,101,72,white,900);
- label('39MB 便携版 · 免 Python 双击即玩 · MIT 开源免费',800,181,32);
- label('github.com/Hoshino-tyut/lumenpiano',800,252,31,ice)
- }
- c.restore();$('a').hidden=t<25
+function hud(t,pos,tint){
+ rect(0,0,1600,320,grad(0,320,'#030917ed','#030917ba','#03091700'));
+ opacity(1-move(t,resolve-unit),()=>{
+  [23,34,26,16].forEach((h,j)=>rect(55+j*10,51-h/2,7,h,j===3?gold:ice,3));
+  label('LumenPiano',108,52,27,white,700,'left');
+  for(let j=0;j<6;j++){const h=6+17*Math.abs(sin(t*7+j));rect(1342+j*6,52-h/2,3,h,tint,2)}
+  label('Canon in D',1542,52,24,'#dbeaff',500,'right');
+ });
+ // Exclusive intervals. Release the slot before the next musical attack.
+ const slot=(start,end,draw)=>{
+  if(t<start||t>=end)return;
+  const enter=move(t,start,2),exit=move(t,end-unit);
+  opacity(enter*(1-exit),()=>{c.translate(0,20*(1-enter)-12*exit);draw()});
+ };
+ slot(0,showAt,()=>{
+  label('键盘亮到哪',787,140,74,white,900,'right');
+  label('就按到哪',813,140,74,ice,900,'left');
+ });
+ slot(showAt,pasteAt,()=>{
+  const x=400+pos*160;
+  glow(x,137,210,134,tint,.35);
+  rect(316,95,968,84,'#071428ec',42);
+  rect(x-75,102,150,70,tint,36);
+  names.forEach((s,j)=>label(s,400+j*160,138,31,color('#c9d9f3','#061127',clamp(1-Math.abs(pos-j))),700));
+ });
+ slot(pasteAt,hardware,()=>{
+  const fire=move(t,launch,2),press=move(t,launch,.5);
+  opacity(1-fire,()=>{
+   const w=890-650*fire,x=mix(800,1113,fire);
+   rect(x-w/2,90,w,100,ice,21);rect(x-w/2+2,92,w-4,96,'#09152a',20);
+   rect(996,102+press*4,234,76,color(ice,white,press),15);
+   label('立刻开弹',1113,141+press*4,32,'#031429');
+   const r=move(t,pasteAt+unit,3);
+   c.save();c.translate(703+459*r,154+3*r);
+   c.beginPath();for(const [x,y] of [[0,0],[4,39],[14,29],[23,44],[31,40],[22,25],[36,24]])c.lineTo(x,y);
+   c.closePath();c.strokeStyle='#041124';c.lineWidth=4;c.stroke();c.fillStyle=white;c.fill();c.restore();
+  });
+  opacity(1-move(t,pasteAt+unit),()=>label('粘贴简谱',404,142,38,'#aabbcc',600,'left'));
+  opacity(move(t,pasteAt+2*unit),()=>{
+   for(const [j,l] of [...'1155665-'].entries()){
+    const x=mix(430+62*j,576+64*j,fire),y=mix(142,110,fire);
+    const hot=j<7?move(t,pasteTimes[j],.5)*(1-move(t,pasteTimes[j]+unit/2)):0;
+    glow(x,y,55,53,ice,hot*.46);
+    label(l,x,y,38+8*fire,color(white,ice,hot),700);
+   }
+  });
+  opacity(fire,()=>['鼓点','和弦'].forEach((s,j)=>{
+   const x=692+j*174,beat=launch+Math.floor((t-launch)/.525)*.525;
+   glow(x,176,54,43,j?gold:ice,move(t,beat,.5)*(1-move(t,beat+unit/2,.5)));
+   rect(x-6,170,13,13,j?gold:ice,8);label(s,x+54,177,25);
+  }));
+  label('MIDI / MusicXML 导入  ·  MP3 转 MIDI',800,245,31);
+ });
+ add(()=>surge(t));
+ slot(hardware,resolve,()=>{
+  rect(571,65,458,66,'#102239ee',33);label('T88 有线 & OpenRGB 通用',800,99,30,ice);
+  label('内置 AI 提示词',800,189,58,white,800);
+  label('一键适配你的键盘',800,251,32,white,600);
+ });
+ slot(resolve,Infinity,()=>{
+  label('拾光琴 · LumenPiano',800,101,72,white,900);
+  label('39MB 便携版 · MIT 开源免费',800,181,32);
+  label('github.com/Hoshino-tyut/lumenpiano',800,252,31,ice)
+ });
+ $('a').hidden=t<resolve
 }
 const icons={play:'M6 3L21 12 6 21Z',pause:'M5 3H10V21H5ZM14 3H19V21H14Z',again:'M4 4L7 7A9 9 0 1 1 3 14H6A6 6 0 1 0 9 9L12 12H4Z',full:'M2 2H10V5H5V10H2ZM14 2H22V10H19V5H14ZM2 14H5V19H10V22H2ZM19 14H22V22H14V19H19Z',sound:'M2 9H6L12 4V20L6 15H2ZM15 7Q21 12 15 17V14Q17 12 15 10ZM18 4Q28 12 18 20V17Q24 12 18 7Z',mute:'M2 9H6L12 4V20L6 15H2ZM15 9L17 7L19 10L21 7L23 9L21 12L23 15L21 17L19 14L17 17L15 15L17 12Z'};
 const svg=id=>'<svg viewBox="0 0 24 24"><path d="'+icons[id]+'"/></svg>';
@@ -355,8 +468,8 @@ function controls(){
  show()
 }
 function toggle(){
- if(!started)return play();
- if(!running)return play(held);
+ if(!started)return play(held>=30?0:held);
+ if(!running)return play(held>=30?0:held);
  held=now();running=false;ac.suspend();controls()
 }
 $('#start').onclick=toggle;$('#again').innerHTML=svg('again');$('#again').onclick=()=>play();
@@ -370,7 +483,9 @@ function jam(k){
 }
 canvas.onclick=e=>{
  if(!started||!running)return toggle();
- const b=canvas.getBoundingClientRect(),x=(e.clientX-b.left)*1600/b.width,y=(e.clientY-b.top)*900/b.height;
+ const b=canvas.getBoundingClientRect(),{x:dx,y:dy,z}=camera(displayTime);
+ const x=800+((e.clientX-b.left)*1600/b.width-800-dx)/z;
+ const y=450+((e.clientY-b.top)*900/b.height-450-dy)/z;
  const key=keys.findLast(k=>y>=415&&y<=415+(k.b?85:137)&&Math.abs(k.x-x)<(k.b?17:28.5))||caps.find(p=>Math.abs(p.x-x)<p.w/2&&y>=p.y&&y<=p.y+p.h)?.k;
  if(key)jam(key);else toggle()
 };
@@ -383,10 +498,11 @@ document.onkeydown=e=>{
 let nextFrame=0;
 function frame(ms){
  requestAnimationFrame(frame);
+ if(!running&&displayTime===held)return;
  if(ms<nextFrame-.65)return;
  nextFrame=Math.max(nextFrame+1000/60,ms-4+1000/60);
  let t=now();
- if(t>=30){manual=[];seek(0);t=0}
+ if(t>=30&&running){manual=[];held=t=30;running=false;controls()}
  manual=manual.filter(e=>t-e.t<1&&t>=e.t);
  render(t);$('input').value=t;$('time').textContent='0:'+String(Math.floor(t)).padStart(2,'0')+' / 0:30';
 }
