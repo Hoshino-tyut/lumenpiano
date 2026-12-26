@@ -36,6 +36,10 @@ for(const b of all('[data-icon]')) {
 const panel=$('dialog'), keycaps={}, centers={}, sources=new Map();
 let state, api, queue=Promise.resolve(), messageTimer, beatTimer, beatIndex=0;
 let autoPlaying=false, autoTimer=null, autoHeld=[];
+let drumStyle='', drumTimer, drumIndex=0, arpIndex=0, polling=false;
+const handNames={both:'双手',left:'只练左手',right:'只练右手'};
+const arpModes=[null,'up','down','updown'];
+let targetTime=null;
 let travel=0, lastTime=0;
 function notify(message) {
   const box=$('#notice');
@@ -55,10 +59,48 @@ function call(method,...args) {
   }).catch(err=>notify(err.message));
   return queue;
 }
+function judgement(word) {
+  const el=add(document.body,'div',word[0].toUpperCase()+word.slice(1),'judgement '+word);
+  el.style.top=(line-12)+'px';
+  setTimeout(()=>el.remove(),760);
+}
+function startDrums() {
+  clearInterval(drumTimer);
+  drumIndex=0;
+  if(!drumStyle) return;
+  const hit=()=>api.trigger_drum_step(drumStyle,drumIndex++).catch(err=>notify(err.message));
+  hit();
+  drumTimer=setInterval(hit,30000/state.bpm/state.speed);
+}
+for(const button of all('[data-style]')) {
+  button.setAttribute('aria-pressed',false);
+  button.onclick=()=>{
+    drumStyle=drumStyle===button.dataset.style?'':button.dataset.style;
+    for(const b of all('[data-style]')) b.setAttribute('aria-pressed',b.dataset.style===drumStyle);
+    startDrums();
+  };
+}
+for(const name of ['C','G','Am','F','Dm','Em']) {
+  add($('#pads'),'button',name).onclick=()=>call('play_chord',name,arpModes[arpIndex]);
+}
+$('#arp').onclick=()=>{
+  arpIndex=(arpIndex+1)%arpModes.length;
+  $('#arp span').textContent=['齐奏','上行','下行','往返'][arpIndex];
+};
+// MidiInputListener reads the port in the background. Allow at most one
+// pending poll so an idle WebView never builds a backlog of input calls.
+setInterval(async()=>{
+  const paused=panel.open || document.hidden || autoPlaying;
+  if(polling || !(state?.midi_in || (!paused && state?.ticking))) return;
+  polling=true;
+  await call('tick',paused);
+  polling=false;
+},16);
 function render(data) {
   const old=state;
   state={...old,...data};
   const s=state;
+  targetTime=s.due_in==null?null:performance.now()+s.due_in*1000;
   if(!old) makeKeys();
   if(!old || s.song_id!==old.song_id || s.pos<old.pos) travel=0;
   else if(s.pos>old.pos) travel=1;
@@ -72,10 +114,26 @@ function render(data) {
   $('#accuracy').textContent=s.hits+s.misses?Math.round(100*s.hits/(s.hits+s.misses))+'%':'—';
   $('#combo').textContent=s.combo;
   $('#finish').hidden=!s.total||s.pos!==s.total;
-  $('#target').textContent=!s.total?'自由演奏':s.current?'当前按键':'已完成';
+  $('#hand').textContent=handNames[s.hand_mode];
+  $('#backend').textContent='当前音源 · '+[s.audio_backend,s.soundfont].filter(Boolean).join(' / ');
+  const loop=s.loop_a===null?'':('A '+(s.loop_a+1)+(s.loop_b===null?'':' – B '+(s.loop_b+1)));
+  $('#loop').textContent=!s.total?'请先选择曲目':loop||'按当前步设点，设 B 后从 A 开始循环';
+  $('#count').textContent+=loop?' · '+loop:'';
+  const grade=s.rhythm_grade;
+  const result=grade?grade.grade+'  ·  '+grade.score+' 分':'';
+  $('#grade').textContent=result;
+  $('#advice').textContent=s.recommendation;
+  if(old && s.judgement_id!==old.judgement_id && s.last_judgement) judgement(s.last_judgement);
+  if(old && s.round_id!==old.round_id && s.loop_b!==null)
+    notify(['本轮完成',result,s.recommendation].filter(Boolean).join(' · '));
+  const mode=s.hand_mode==='both'?'当前按键':handNames[s.hand_mode];
+  $('#target').textContent=!s.total?'自由演奏':s.pos===s.total?'已完成':
+    (s.rhythm_mode?'闯关 · ':'')+(s.current?mode:'自动伴奏');
   add($('#target'),'b',[...s.current].join(' + '));
   $('#tempo').textContent=(s.shift?'移调 '+s.shift+'  ·  ':'')+Math.round(s.bpm*s.speed)+' BPM';
   for(const [k,el] of Object.entries(keycaps)) {
+    if(s.midi_keys.includes(k) && !old?.midi_keys.includes(k)) burst(centers[k]);
+    el.classList.toggle('down',s.held.includes(k)||autoHeld.includes(k));
     el.classList.toggle('next',s.current.includes(k));
     el.classList.toggle('wrong',k===s.wrong);
     el.lastChild.hidden=!s.fingers[k];
@@ -88,8 +146,10 @@ function render(data) {
   $('#lamp').title='T88 · '+s.light_status;
   $('#connection').textContent=s.light_status;
   for(const b of all('[role=switch]')) b.setAttribute('aria-checked',s[b.dataset.call.slice(7)]);
-  if(s.warning && !old?.warning) notify(s.warning);
-  if(!old || old.metronome!==s.metronome || old.bpm*s.speed!==s.bpm*s.speed) {
+  if(s.warning && s.warning!==old?.warning) notify(s.warning);
+  const tempoChanged=old && old.bpm*old.speed!==s.bpm*s.speed;
+  if(tempoChanged && drumStyle) startDrums();
+  if(!old || old.metronome!==s.metronome || tempoChanged) {
     clearInterval(beatTimer);
     beatIndex=0;
     if(s.metronome) beatTimer=setInterval(()=>api.beat(beatIndex++%4===0),60000/s.bpm/s.speed);
@@ -98,11 +158,11 @@ function render(data) {
 function stopAutoplay() {
   if(!autoPlaying && !autoTimer && !autoHeld.length) return;
   autoPlaying=false;
+  call('stop_demo');
   clearTimeout(autoTimer);
   autoTimer=null;
   for(const k of autoHeld) {
     keycaps[k]?.classList.remove('down');
-    call('key_up',k);
   }
   autoHeld=[];
   const btn=$('#autoplay');
@@ -111,18 +171,17 @@ function stopAutoplay() {
     btn.innerHTML=icon('play')+'演示';
   }
 }
-function autoStep() {
+async function autoStep() {
   if(!autoPlaying || !state) return;
   for(const k of autoHeld) {
     keycaps[k]?.classList.remove('down');
-    call('key_up',k);
   }
   autoHeld=[];
-  if(!state.upcoming.length || state.finished) {
+  if(!state.upcoming.length) {
     stopAutoplay();
     return;
   }
-  const group=state.upcoming[0];
+  const group=state.groups[0];
   const sec=(state.delays && state.delays[0])?state.delays[0]:(60/state.bpm);
   const ms=Math.max(60,(sec*1000)/state.speed);
   for(const k of group) {
@@ -130,15 +189,18 @@ function autoStep() {
     keycaps[k].classList.add('down');
     burst(centers[k]);
     autoHeld.push(k);
-    call('key_down',k);
   }
-  autoTimer=setTimeout(autoStep,ms);
+  const start=performance.now();
+  await call('demo_step');
+  if(autoPlaying) autoTimer=setTimeout(autoStep,Math.max(0,ms-(performance.now()-start)));
 }
 async function toggleAutoplay() {
   if(autoPlaying) { stopAutoplay(); return; }
-  if(!state) return;
-  if(state.finished || !state.upcoming.length) await call('reset_song');
+  if(!state?.total) return;
+  releaseAll();
   autoPlaying=true;
+  await call('start_demo');
+  if(!autoPlaying) return;
   const btn=$('#autoplay');
   if(btn) {
     btn.classList.add('on');
@@ -190,13 +252,13 @@ window.onkeydown=e=>{
   if(/^Key[A-Z]$/.test(e.code)) press(e.code,e.code.slice(-1));
 };
 window.onkeyup=e=>release(e.code);
-window.onblur=()=>{stopAutoplay();releaseAll()};
-document.onvisibilitychange=()=>{if(document.hidden){stopAutoplay();releaseAll()}};
+window.onblur=()=>{stopAutoplay();releaseAll();if(state) call('pause_timing')};
+document.onvisibilitychange=()=>{if(document.hidden) window.onblur()};
 $('#autoplay').onclick=toggleAutoplay;
 for(const b of all('[data-call]')) b.onclick=()=>{if(b.dataset.call==='reset_song')stopAutoplay();call(b.dataset.call)};
 $('#speed').onclick=()=>{
   const rates=[.5,.75,1,1.25,1.5,2];
-  call('set_speed',rates[(rates.indexOf(state.speed)+1)%rates.length]);
+  call('set_speed',rates.find(rate=>rate>state.speed)??rates[0]);
 };
 $('#close').onclick=()=>panel.close();
 panel.onclick=e=>{if(e.clientX<panel.getBoundingClientRect().left && e.target===panel) panel.close()};
@@ -246,7 +308,9 @@ async function statistics() {
   }
 }
 for(const b of all('[data-panel]')) b.onclick=()=>{
+  stopAutoplay();
   releaseAll();
+  call('pause_timing');
   const name=b.dataset.panel;
   $('#heading').textContent={library:'曲库',settings:'设置',stats:'统计与成就'}[name];
   for(const section of all('dialog section')) section.hidden=section.id!==name;

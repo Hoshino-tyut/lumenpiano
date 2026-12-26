@@ -135,11 +135,14 @@ function falling(t,dt) {
   ctx.textBaseline='middle';
   const beatSec=60/Math.max(40,state.bpm||80);
   const delays=state.delays||[];
-  let offsetBeats=travel;
+  // In rhythm mode, arrive at the line on the scored attack, even after
+  // a tempo change or an early hit. Keep the original easing in wait mode.
+  const timed=targetTime!==null && !reduce.matches;
+  let offsetBeats=timed?Math.max(0,targetTime-performance.now())*state.speed/(1000*beatSec):travel;
   state.upcoming.forEach((group,i)=>{
     const baseY=line-size*1.05-offsetBeats*step;
     const stepDur=(delays[i]||beatSec)/beatSec;
-    offsetBeats+=Math.max(0.32,Math.min(2.4,stepDur));
+    offsetBeats+=timed?stepDur:Math.max(0.32,Math.min(2.4,stepDur));
     if(baseY<60) return;
     const alpha=Math.min(1,(baseY-60)/90);
     for(const k of group) {
