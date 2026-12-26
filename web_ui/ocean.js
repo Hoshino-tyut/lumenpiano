@@ -26,7 +26,7 @@ function resize() {
   sea.width=Math.round(width*d);
   sea.height=Math.round(height*d);
   ctx.setTransform(d,0,0,d,0,0);
-  line=$('footer').getBoundingClientRect().top-height*.065;
+  line=$('#keys').getBoundingClientRect().top;
   scale=Math.min(width/1280,height/800);
   for(const [k,b] of Object.entries(keycaps)){
     const r=b.getBoundingClientRect();

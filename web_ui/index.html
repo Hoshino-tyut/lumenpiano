@@ -12,7 +12,11 @@
 <canvas aria-hidden="true"></canvas>
 <header class="glass">
   <div class="brand"><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.7" stroke-linecap="round"><path d="M4 17v6m7-12v17m7-23v19m7-13v18m7-14v6"/></svg>拾光琴<span>LumenPiano</span></div>
-  <button data-panel="library" data-icon="library">曲库</button>
+  <section class="track">
+    <div class="title"><h1></h1><button data-call="reset_song" data-icon="reset" title="重新练习"></button></div>
+    <div class="progress" hidden><progress value="0" max="1"></progress><span id="count"></span></div>
+  </section>
+  <button title="曲库" data-panel="library" data-icon="library">曲库</button>
   <button id="autoplay" data-icon="play" title="自动演示">演示</button>
   <button id="speed" data-icon="speed" title="选择速度" aria-haspopup="menu" aria-expanded="false"></button>
   <button id="program" data-icon="piano" title="选择音色" aria-haspopup="menu" aria-expanded="false"></button>
@@ -20,23 +24,13 @@
   <button class="pill" id="pill-mode" data-call="toggle_rhythm_mode" title="节奏模式 · 点击切换，会重新开始">等待</button>
   <button class="pill" id="pill-hand" data-call="cycle_hand_mode" title="练习手别 · 点击切换，会重新开始">双手</button>
   <button class="pill hot" id="pill-loop" data-call="clear_loop" title="A–B 循环中 · 点击清除" hidden></button>
+  <div class="score" hidden><div>准确率<strong id="accuracy">—</strong></div><div>连击<strong id="combo">0</strong></div></div>
   <button class="ico" data-panel="stats" data-icon="stats" title="统计与成就"></button>
   <button class="ico" data-panel="settings" data-icon="settings" title="设置"></button>
 </header>
-<main>
-  <section>
-    <div class="title"><h1></h1><button data-call="reset_song" data-icon="reset" title="重新练习"></button></div>
-    <div class="progress" hidden><progress value="0" max="1"></progress><span id="count"></span></div>
-  </section>
-  <div class="score" hidden><div>准确率<strong id="accuracy">—</strong></div><div>连击<strong id="combo">0</strong></div></div>
-</main>
 <div id="finish" aria-live="polite" hidden><p>演奏完成</p><strong id="grade"></strong><small id="advice"></small><button data-call="reset_song" data-icon="reset">再弹一次</button></div>
 <footer>
-  <div id="hud">
-    <div id="guide"><span id="target"></span><span id="tempo"></span></div>
-    <button id="backing-toggle" aria-expanded="false" aria-controls="backing" title="伴奏台 · 展开或收起">伴奏</button>
-    <button id="free-play" aria-pressed="false">自由演奏</button>
-  </div>
+  <div role="group" id="keys" aria-label="琴键"></div>
   <div id="backing" role="group" aria-label="伴奏台" hidden>
     <div class="group">
       <span class="tag">鼓点</span>
@@ -51,7 +45,11 @@
     </div>
     <button id="arp">和弦弹法<span>齐奏</span></button>
   </div>
-  <div id="keys"></div>
+  <div id="hud">
+    <div id="guide"><span id="target"></span><span id="tempo"></span></div>
+    <button id="backing-toggle" data-icon="backing" aria-expanded="false" aria-controls="backing" title="伴奏台 · 展开或收起">伴奏</button>
+    <button id="free-play" data-icon="piano" aria-pressed="false">自由演奏</button>
+  </div>
 </footer>
 <dialog class="glass" aria-labelledby="heading">
   <div class="title"><h2 id="heading"></h2><button id="close" data-icon="close" title="关闭"></button></div>
@@ -76,6 +74,7 @@
     </div>
     <div class="pane" id="pane-practice" role="tabpanel" aria-labelledby="tab-practice">
       <h3>练习</h3>
+      <button id="key-view">琴键视图<span></span></button>
       <button data-call="cycle_hand_mode">练习模式<span id="hand"></span></button>
       <button data-call="toggle_rhythm_mode" role="switch">节奏闯关</button>
       <small>切换模式会重新开始。闯关从首键起拍。</small>
@@ -87,7 +86,7 @@
       <small id="loop"></small>
       <button data-call="toggle_speed_trainer" role="switch">自动速度爬坡</button>
       <button data-call="toggle_metronome" role="switch">节拍器</button>
-      <small>鼓点、和弦垫与和弦弹法已移到键盘上方的「伴奏」条，边弹边用，不会暂停节奏。</small>
+      <small>点击键盘下方的「伴奏」即可调整鼓点、和弦垫与和弦弹法，不会暂停节奏。</small>
     </div>
     <div class="pane" id="pane-audio" role="tabpanel" aria-labelledby="tab-audio" hidden>
       <h3>音源与输入</h3>

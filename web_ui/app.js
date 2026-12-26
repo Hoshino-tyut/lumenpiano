@@ -2,6 +2,7 @@
 const $ = s => document.querySelector(s);
 const all = s => document.querySelectorAll(s);
 const paths = {
+  backing:'M4 4v5m0 4v7m8-16v10m0 4v2m8-16v2m0 4v10M1 9h6v4H1zM9 14h6v4H9zM17 6h6v4h-6z',
   library:'M4 4v16M9 4v16M14 5l5 15',
   play:'M6 4l14 8-14 8z',
   stop:'M6 6h12v12H6z',
@@ -159,15 +160,7 @@ function render(data) {
     (s.rhythm_mode?'闯关 · ':'')+(s.current?mode:'自动伴奏');
   add($('#target'),'b',[...s.current].join(' + '));
   $('#tempo').textContent=(s.shift?'移调 '+s.shift+'  ·  ':'')+Math.round(s.bpm*s.speed)+' BPM';
-  for(const [k,el] of Object.entries(keycaps)) {
-    if(s.midi_keys.includes(k) && !old?.midi_keys.includes(k)) burst(centers[k]);
-    el.classList.toggle('down',s.held.includes(k)||autoHeld.includes(k));
-    el.classList.toggle('next',s.current.includes(k));
-    el.classList.toggle('wrong',k===s.wrong);
-    el.lastChild.hidden=!s.fingers[k];
-    el.lastChild.textContent=s.fingers[k]||'';
-    el.querySelector('small').textContent=s.notes[k]||s.pitches[k];
-  }
+  updateKeys(s,old);
   if(s.speed!==old?.speed) $('#speed').innerHTML=icon('speed')+s.speed+'×';
   if(s.program!==old?.program) $('#program').innerHTML=icon('piano')+s.program;
   const lampStatus=s.light_status||'';
@@ -266,11 +259,42 @@ function release(source) {
   }
 }
 function releaseAll() { for(const id of sources.keys()) release(id); }
+const viewButton=$('#key-view');
+let pianoView=true;
+try { pianoView=localStorage.getItem('keyView')!=='qwerty'; } catch {}
+viewButton.onclick=()=>{
+  pianoView=!pianoView;
+  try { localStorage.setItem('keyView',pianoView?'piano':'qwerty'); } catch {}
+  makeKeys();
+  if(state) updateKeys(state,state);
+};
+function updateKeys(s,old) {
+  for(const [k,el] of Object.entries(keycaps)) {
+    if(s.midi_keys.includes(k) && !old?.midi_keys.includes(k)) burst(centers[k]);
+    el.classList.toggle('down',s.held.includes(k)||autoHeld.includes(k));
+    el.classList.toggle('next',s.current.includes(k));
+    el.classList.toggle('wrong',k===s.wrong);
+    el.lastChild.hidden=!s.fingers[k];
+    el.lastChild.textContent=s.fingers[k]||'';
+    el.querySelector('small').textContent=s.notes[k]||s.pitches[k];
+  }
+}
 function makeKeys() {
-  for(const letters of ['QWERTYUIOP','ASDFGHJKL','ZXCVBNM']) {
-    const row=add($('#keys'),'div','','row');
-    for(const k of letters) {
+  const keys=$('#keys');
+  keys.replaceChildren();
+  keys.className=pianoView?'piano':'qwerty';
+  viewButton.querySelector('span').textContent=pianoView?'钢琴琴键':'电脑键盘';
+  const rows=pianoView?['ZXCVBNMASDFGHJKLQWERTYUIOP']:['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
+  for(const letters of rows) {
+    const row=add(keys,'div','','row');
+    for(const [i,k] of [...letters].entries()) {
       const b=keycaps[k]=add(row,'button',k,'key '+(LEFT.has(k)?'left':'right'));
+      if(pianoView && i<25 && [0,1,3,4,5].includes(i%7)) {
+        const ebony=add(row,'span','','ebony');
+        ebony.setAttribute('aria-hidden','true');
+        ebony.style.left=((i+1)*100/letters.length)+'%';
+      }
+      if(pianoView && i%7===0) add(b,'span','C'+(3+i/7),'octave');
       add(b,'small');
       add(b,'em');
       b.onpointerdown=e=>{
@@ -363,6 +387,7 @@ backingToggle.onclick=()=>{
   backingPanel.hidden=!open;
   backingToggle.setAttribute('aria-expanded',open);
   backingToggle.classList.toggle('on',open);
+  resize();
 };
 $('#close').onclick=()=>panel.close();
 panel.onclick=e=>{if(e.clientX<panel.getBoundingClientRect().left && e.target===panel) panel.close()};
