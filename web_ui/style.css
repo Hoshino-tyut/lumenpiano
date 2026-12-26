@@ -30,6 +30,7 @@ button svg {width:19px;height:19px;flex:none}
 button:hover,header button:hover:not(:disabled) {background:#93d7ff21;color:white}
 button:active {transform:scale(.96)}
 button:disabled {cursor:wait;opacity:.6}
+#autoplay:disabled {cursor:not-allowed}
 i {width:7px;height:7px;border-radius:50%;background:#7189a0}
 .pending i {background:#ffbf70}
 .on i {background:#5bfad4;box-shadow:0 0 10px #37ffc3}
@@ -42,7 +43,13 @@ header {position:absolute;inset:var(--top) 2.2vw auto;height:var(--head-h);paddi
 header button {height:var(--btn);min-height:var(--btn);padding:0 14px;border:var(--edge);border-radius:999px;background:#99cfff10;white-space:nowrap}
 header button.ico {width:var(--btn);padding:0}
 header #lamp {margin-left:auto;color:var(--dim)}
-header #lamp.pending {border-color:#ffbf7066}
+header #lamp[data-state=syncing] {color:var(--aqua);border-color:#72f5ff77}
+header #lamp[data-state=syncing] i {background:#5bfad4;box-shadow:0 0 10px #37ffc3}
+header #lamp[data-state=pending] {color:#ffd7a3;border-color:#ffbf7066}
+header #lamp[data-state=pending] i {background:#ffbf70;box-shadow:0 0 10px #ff9d2e66}
+header #lamp[data-state=error] {color:#ffb1bb;border-color:#ff647a88}
+header #lamp[data-state=error] i {background:#ff5d7a;box-shadow:0 0 10px #ff4f83}
+header #lamp[data-state=off] i {background:#7189a0}
 header button.on,header button[aria-pressed=true] {background:#20dbff20;color:var(--aqua);border-color:#72f5ff77}
 header button.on:hover,header button[aria-pressed=true]:hover {background:#20dbff36}
 /* Live practice status pills: smaller, dotted, clickable. */
@@ -73,6 +80,23 @@ strong {display:block;font-size:26px;color:var(--ink);font-weight:550;margin-top
 /* Stage footer: guide reads as a translucent pill over the waterline. */
 footer {position:absolute;bottom:2.6vh;width:min(84%,1260px);left:50%;transform:translateX(-50%)}
 #guide {justify-content:space-between;gap:22px;width:fit-content;max-width:100%;margin:0 auto 1vh;padding:6px 18px;border-radius:999px;border:var(--edge);background:#061529b3;backdrop-filter:blur(12px);box-shadow:0 6px 20px #0006,inset 0 1px #fff1;font-size:13.5px;letter-spacing:.04em}
+/* Backing strip: floats above the footer, so expanding it never moves the keys or the waterline. */
+#hud {display:flex;align-items:center;justify-content:center;gap:8px;width:fit-content;max-width:100%;margin:0 auto 1vh}
+#guide {margin:0}
+#backing-toggle {flex:none;height:26px;min-height:26px;padding:0 12px;border:var(--edge);border-radius:999px;background:#061529b3;backdrop-filter:blur(12px);color:var(--dim);font-size:13px;letter-spacing:.06em}
+#backing-toggle:hover {background:#93d7ff21;color:white}
+#backing-toggle.on,#backing-toggle[aria-expanded=true] {background:#20dbff20;color:var(--aqua);border-color:#72f5ff77}
+#backing-toggle::after {content:"▾";font-size:10px;line-height:1}
+#backing-toggle[aria-expanded=true]::after {content:"▴"}
+#backing {position:absolute;left:0;right:0;bottom:calc(100% + 6px);margin:0 auto;width:fit-content;max-width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;padding:4px 8px;border:var(--edge);border-radius:16px;background:#061529cc;backdrop-filter:blur(16px) saturate(140%);box-shadow:0 10px 30px #0007,inset 0 1px #fff1}
+#backing .group {display:flex;align-items:center;gap:6px}
+#backing .tag {color:var(--dim);font-size:12.5px;white-space:nowrap}
+#backing .strip {display:flex;gap:6px;margin:0}
+#backing button {height:32px;min-height:32px;padding:0 12px;border:var(--edge);border-radius:10px;background:#7abfff0d;font-size:13.5px;white-space:nowrap}
+#backing button:hover {background:#93d7ff21;color:white}
+#backing button[aria-pressed=true] {background:#20dbff20;color:var(--aqua);border-color:#72f5ff77;box-shadow:inset 0 0 12px #15eaff20}
+#backing #pads button {padding:0 10px;font-size:14.5px;font-weight:600}
+#backing #arp span {color:var(--aqua)}
 #target b {color:var(--aqua);font-size:16px;margin-left:10px}
 .row {justify-content:center;gap:var(--gap);margin-top:var(--gap)}
 .key {
@@ -88,7 +112,17 @@ footer {position:absolute;bottom:2.6vh;width:min(84%,1260px);left:50%;transform:
 .key.next,.key.down {background:linear-gradient(155deg,#116a8e,#08354d);border-color:var(--aqua);box-shadow:inset 0 0 18px #12cbff60,0 4px #096584,0 0 24px #00ceff66}
 .next small,.down small {color:#cefaff}
 .key.down {transform:translateY(4px);background:#168ea8;box-shadow:inset 0 2px 10px #003056,0 0 28px #2bebff99}
-.key.wrong {background:#76364a;border-color:#ff99ae;box-shadow:0 0 16px #ff4f8355}
+/* Hand colours: idle keys carry a thin top accent, live keys take the hand hue. */
+.key::before {content:"";position:absolute;left:9px;right:9px;top:0;height:2px;border-radius:0 0 3px 3px;background:#469dff66;transition:opacity .12s}
+.key.right::before {background:#ff923866}
+.key.left.next,.key.left.down {background:linear-gradient(155deg,#1d5fc4,#0a2858 85%);border-color:#469dff;box-shadow:inset 0 0 18px #469dff5c,0 4px #0f3b7d,0 0 24px #469dff66}
+.key.right.next,.key.right.down {background:linear-gradient(155deg,#c7641a,#572508 85%);border-color:#ff9238;box-shadow:inset 0 0 18px #ff92385c,0 4px #7c3b0d,0 0 24px #ff923866}
+.key.left.down {background:#2f7ae6;box-shadow:inset 0 2px 10px #08214b,0 0 28px #469dff99}
+.key.right.down {background:#ee8a2f;box-shadow:inset 0 2px 10px #4a1f07,0 0 28px #ff923899}
+.key.left.next small,.key.left.down small {color:#dcebff}
+.key.right.next small,.key.right.down small {color:#ffe9d5}
+.key.next::before,.key.down::before,.key.wrong::before {opacity:0}
+.key.wrong,.key.left.wrong,.key.right.wrong {background:#76364a;border-color:#ff99ae;box-shadow:0 0 16px #ff4f8355}
 
 /* Frosted-glass overlays. */
 #finish,#notice {position:fixed;left:50%;transform:translate(-50%,-50%)}
@@ -172,3 +206,9 @@ h3 {color:var(--aqua);font-size:14px;margin:24px 0 8px}
   to {opacity:0;transform:translate(-50%,-235%)}
 }
 @media(prefers-reduced-motion:reduce) {.judgement {animation:none;transform:translate(-50%,-120%)}#finish,#notice {transition:none}}
+/* Direct pickers: compact frosted popovers for speed and instrument. */
+#menu {position:fixed;z-index:3;display:grid;gap:2px;min-width:136px;max-height:min(62vh,340px);overflow:auto;padding:6px;border-radius:16px;background:#0b2238e0}
+#menu button {justify-content:flex-start;min-height:34px;padding:0 12px;border-radius:10px;font-size:13.5px;white-space:nowrap}
+#menu button:hover {background:#93d7ff21;color:white}
+#menu button[aria-checked=true] {background:#20dbff20;color:var(--aqua)}
+#menu button[aria-checked=true]::after {content:"✓";margin-left:auto;font-size:12px}
