@@ -37,6 +37,8 @@ class Piano:
     BPM_STEPS=[60,72,80,96,108,120]
     HAND_MODES={"both":"双手","left":"只练左手","right":"只练右手"}
     hand_mode="both"
+    show_notation=False
+    NOTATION_NAMES={False:"关闭","jianpu":"简谱","staff":"五线谱"}
     accompaniment_job=None
     accompaniment_keys=""
     SPEEDS=(0.5,0.75,1.0,1.25)
@@ -369,6 +371,11 @@ class Piano:
         if self.metronome and self.song:
             self.count_in()
 
+    def toggle_notation(self):
+        modes=tuple(self.NOTATION_NAMES)
+        self.show_notation=modes[(modes.index(self.show_notation)+1)%len(modes)]
+        self.draw()
+
     def toggle_fingering(self):
         self.show_fingering=not getattr(self,"show_fingering",False)
         self.draw()
@@ -495,6 +502,7 @@ class Piano:
         self.auto_send(self.auto_numbers,False)
         numbers=[self.pitch(k) for k in group]
         self.auto_numbers=numbers
+        self.auto_pos=self.pos
         self.auto_group=group
         self.auto_send(numbers,True)
         self.held=set(group)
@@ -845,11 +853,28 @@ class Piano:
             else:
                 self.up(k)
 
-    def pitch(self,k):
+    def pitch(self,k,pos=None):
+        if pos is None:
+            pos=self.pos
         n=NOTES[KEYS.index(k)]
-        if self.index==-1 and self.pos<len(self.song) and k in self.song[self.pos]:
-            n=(self.voices[self.pos][k] if self.voices is not None else self.line[self.pos])
+        if self.index==-1 and pos<len(self.song) and k in self.song[pos]:
+            n=(self.voices[pos][k] if self.voices is not None else self.line[pos])
         return max(0,min(127,n+12*self.octave))
+
+    def notation_steps(self,count=4):
+        if not self.song:
+            return [sorted(self.pitch(k) for k in self.held)] if self.held else []
+        pos=self.auto_pos if self.autoplay else self.pos
+        groups=[]
+        for i in range(count):
+            if pos>=len(self.song):
+                break
+            if self.autoplay and i==0:
+                groups.append(sorted(self.auto_numbers))
+            else:
+                groups.append(sorted(self.pitch(k,pos) for k in self.song[pos]))
+            pos=self.loop_a if self.loop_on() and pos==self.loop_b else pos+1
+        return groups
 
     def sound(self,k,on):
         if self.audio:
