@@ -1,4 +1,5 @@
 import tkinter as tk
+import surfaces
 import unittest
 from time import perf_counter, sleep
 from types import SimpleNamespace
@@ -35,7 +36,6 @@ class StageTests(unittest.TestCase):
         self.fail("waterfall flow did not settle")
 
     def test_bloom_cache_and_chord_lifetime(self):
-        import surfaces
         p=self.app
         p.prism_demo()
         self.root.update()
@@ -55,6 +55,69 @@ class StageTests(unittest.TestCase):
         s.animate_response(s.flash+.27)
         self.assertFalse(s.bursts)
         self.assertFalse(p.canvas.find_withtag("response"))
+
+    def test_glass_core_tail_and_strike_alignment(self):
+        p=self.app
+        s=p.stage
+        height,color=s.notes[0,"A"]
+        bar=surfaces.bar(height,color,True)
+        x,y=bar.width//2,surfaces.TAIL
+        self.assertLess(bar.getpixel((x,3))[3],bar.getpixel((x,y-5))[3])
+        self.assertGreater(sum(bar.getpixel((x,y+7))[:3]),
+                           sum(bar.getpixel((x-10,y+7))[:3]))
+        item=p.canvas.find_withtag("n0A")[0]
+        self.assertAlmostEqual(p.canvas.coords(item)[1]-bar.height/2+y+height,STRIKE)
+
+    def test_tracks_follow_staggered_keys(self):
+        p=self.app
+        p.prism_demo()
+        p.paint()
+        lanes=tuple(x for x,_,_,_ in p.stage.keys.values())
+        sky=surfaces.backdrop(1104,690,STRIKE,True,lanes)
+        plain=surfaces.backdrop(1104,690,STRIKE)
+        # Average a short segment so a single bright star cannot skew a rail.
+        def gain(x,y):
+            return sum(sky.getpixel((x,j))[1]-plain.getpixel((x,j))[1]
+                       for j in range(y-6,y+6))
+        for x in lanes:
+            self.assertGreater(gain(x,STRIKE-16),gain(x,120))
+            self.assertGreater(gain(x,120),gain(x+5,120))
+
+    def test_idle_check_preserves_effect_cleanup(self):
+        s=self.app.stage
+        s.c.after_cancel(s.idle_job)
+        s.idle_check()
+        job=s.warm_job
+        self.assertIsNotNone(job)
+        s.dispose()
+        self.assertNotIn(job,self.root.tk.call("after","info"))
+
+    def test_spotlight_last_fifty_pixels(self):
+        s=self.app.stage
+        with patch.object(s.flow,"sample") as sample:
+            for distance,level in [(51,0),(50,1),(25,4),(0,8)]:
+                sample.return_value=self.app.pos-distance/PITCH
+                s.waterfall()
+                self.assertEqual(s.spark_state[-1],level)
+                self.assertEqual(bool(s.c.find_withtag("sparks")),bool(level))
+
+    def test_burst_rings_fade_and_badge_stays_readable(self):
+        p=self.app
+        s=p.stage
+        p.combo=9
+        p.down("A")
+        p.paint()
+        items=list(p.canvas.find_all())
+        badge=p.canvas.find_withtag("combo_badge")[0]
+        label=next(i for i in items if p.canvas.type(i)=="text"
+                   and p.canvas.itemcget(i,"text").startswith("连击"))
+        self.assertLess(items.index(badge),items.index(label))
+        self.assertGreater(surfaces.rings(9).getbbox()[2],surfaces.rings(1).getbbox()[2])
+        start=s.flash
+        s.animate_response(start+.24)
+        self.assertTrue(p.canvas.find_withtag("burstA"))
+        s.animate_response(start+.257)
+        self.assertFalse(p.canvas.find_withtag("burstA"))
 
     def test_response_cleanup(self):
         p=self.app

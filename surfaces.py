@@ -1,5 +1,7 @@
 """Reusable transparent surfaces for the prism keyboard and note lanes."""
-from PIL import Image, ImageDraw, ImageFilter, ImageTk
+from functools import lru_cache
+from random import Random
+from PIL import ImageChops, Image, ImageDraw, ImageFilter, ImageTk
 from pathlib import Path
 from hand_colors import rgb
 from motion import PITCH
@@ -42,41 +44,56 @@ def cap(w,h,color):
     w,h=w*2,h*2
     p=38
     im=Image.new("RGBA",(w+2*p,h+2*p))
-    a=rgb(color) if color else (30,73,147)
+    a=rgb(color) if color else (38,84,155)
     white=(255,255,255)
     if color:
-        halo(im,(p,p,w+p,h+p),20,a+(155,),18)
+        halo(im,(p-5,p-2,w+p+5,h+p+9),20,a+(230,),19)
     else:
         halo(im,(p,p+18,w+p,h+p+3),24,(0,0,12,230),12)
     panel(im,(p,p+8,w,h),22,[(0,(1,16,45)),(.88,mix(a,(0,9,29),.6)),(1,a)])
     border=mix(a,white,.64 if color else .28)
     panel(im,(p,p,w,h),21,[(0,border),(.62,a),(1,mix(a,white,.42 if color else .12))])
     if color:
-        stops=[(0,mix(a,white,.48)),(.10,mix(a,white,.14)),(.55,mix(a,(4,13,68),.26)),(.92,a),(1,mix(a,white,.77))]
+        stops=[(0,mix(a,white,.48)),(.10,mix(a,white,.14)),(.55,mix(a,(4,13,68),.08)),(.92,a),(1,mix(a,white,.77))]
     else:
-        stops=[(0,(29,53,101)),(.14,(21,43,84)),(.69,(6,22,53)),(.91,(6,27,65)),(1,(12,44,88))]
+        stops=[(0,(41,70,125)),(.14,(23,44,84)),(.69,(8,18,44)),(.91,(6,27,65)),(1,(18,56,103))]
     panel(im,(p+2,p+2,w-4,h-4),20,stops)
     return im.resize((im.width//2,im.height//2),Image.Resampling.LANCZOS)
 
 
+TAIL=40
+
+
 def bar(h,color,active):
+    """The body ends 16 px above the sprite bottom. Keep the tail out of hit geometry."""
     a=rgb(color)
     white=(255,255,255)
-    w,p,h=56,29,h*2
-    im=Image.new("RGBA",(w+2*p,h+2*p))
-    halo(im,(p,p,p+w,p+h),19,a+(170 if active else 95,),13)
-    panel(im,(p,p,w,h),18,[(0,mix(a,white,.92)),(.36,mix(a,white,.45)),(.75,a),(1,white)])
-    shade=mix(a,(0,20,73),.38 if active else .56)
-    panel(im,(p+2,p+3,w-4,h-6),16,[
-        (0,mix(a,white,.62)+(210,)),(.10,a+(206,)),(.55,shade+(230,)),
-        (.86,mix(shade,a,.60)+(245,)),(1,white+(255,))])
-    gloss=ImageDraw.Draw(im)
-    gloss.arc((p+5,p+6,p+w-6,p+33),195,322,fill=white+(205,),width=2)
-    gloss.line((p+5,p+20,p+5,p+h-17),fill=white+(110,),width=2)
-    gloss.line((p+w-6,p+20,p+w-6,p+h-18),fill=white+(68,))
-    if not active:
-        im.putalpha(im.getchannel("A").point(lambda v:v*min(1,.40+h/260)))
-    return im.resize((im.width//2,im.height//2),Image.Resampling.LANCZOS)
+    ice=mix(a,white,.72)
+    shade=mix(a,(2,10,48),.66)
+    im=Image.new("RGBA",(76,h+TAIL+16))
+    y=TAIL
+    for x,w,opacity in [(38,15,203 if active else 143),(26,2,145),(50,2,145)]:
+        trail=gradient(w*2,y+8,[(0,a+(0,)),(.62,a+(opacity//3,)),(1,ice+(opacity,))])
+        im.alpha_composite(trail,(x-w,0))
+    halo(im,(22,y-2,54,y+h),7,a+(230 if active else 155,),9)
+    halo(im,(25,y,51,y+h),5,a+(245,),4)
+    # Transverse facets and a narrow luminous spine under the glass.
+    facets=gradient(h,32,[(0,white),(.07,a),(.16,shade),(.29,a),(.5,ice),
+                          (.71,a),(.84,shade),(.93,a),(1,white)])
+    facets=facets.transpose(Image.Transpose.TRANSPOSE)
+    facets.alpha_composite(gradient(32,h,[(0,white+(255,)),(.09,ice+(65,)),
+        (.36,a+(0,)),(max(.39,1-22/h),shade+(210,)),(1,shade+(240,))]))
+    mask=Image.new("L",(32,h))
+    ImageDraw.Draw(mask).rounded_rectangle((0,0,31,h-1),5,fill=255)
+    im.paste(facets,(22,y),mask)
+    d=ImageDraw.Draw(im)
+    d.rounded_rectangle((22,y,53,y+h-1),5,outline=ice)
+    d.line((26,y,49,y),white,2)
+    d.line((26,y+h-2,49,y+h-2),white,2)
+    if h>=44:
+        core=gradient(2,h-26,[(0,white+(70,)),(.22,white+(255,)),(1,white+(0,))])
+        im.alpha_composite(core,(37,y+2))
+    return im
 
 
 def spark(color):
@@ -100,52 +117,112 @@ def string_light(w,level=1):
     return im
 
 
-def backdrop(w,h,line,guides=True):
-    sea=(2,12,38)
-    im=Image.new("RGBA",(w,h),sea)
+def backdrop(w,h,line,guides=True,lanes=()):
+    sea=(3,9,29)
+    im=gradient(w,h,[(0,sea),(.27,(5,16,48)),(.51,(12,48,100)),
+                     (.59,(6,21,54)),(.93,(3,10,31)),(1,sea)])
+    # Refract the original prism in the wings, leaving clear space for the score.
     with Image.open(Path(__file__).parent/"assets"/"prism.png") as art:
-        im.paste(art.resize((w,round(w*.49)),Image.Resampling.LANCZOS),(0,10))
-    im=Image.blend(im,Image.new("RGBA",im.size,sea),.23)
-    fade=gradient(w,112,[(0,sea+(0,)),(1,sea+(255,))])
-    im.alpha_composite(fade,(0,round(w*.49)+10-112))
-    vignette=Image.radial_gradient("L").resize(im.size)
-    im.paste((0,5,25),mask=vignette.point(lambda v:98*(v/255)**3))
-    im.alpha_composite(gradient(w,48,[(0,sea+(238,)),(1,sea+(0,))]),(0,46))
+        wing=art.convert("RGB").resize((720,352),Image.Resampling.LANCZOS).crop((368,0,720,352))
+    fade=gradient(352,352,[(0,(0,0,0,0)),(.25,(0,0,0,160)),(.51,(0,0,0,175)),(1,(0,0,0,0))])
+    wing=Image.composite(wing,Image.new("RGB",wing.size),fade.getchannel("A"))
+    sky=Image.new("RGB",im.size)
+    # Feather both ends so there is no seam over the keys or song title.
+    sky.paste(wing,(0,119))
+    sky.paste(wing.transpose(Image.Transpose.FLIP_LEFT_RIGHT),(w-wing.width,119))
+    # Soft spectral light along the horizon.
+    for x,tint in [(w//4,(37,40,152)),(3*w//4,(76,21,122))]:
+        haze=Image.radial_gradient("L").resize((w//2,252))
+        glow=Image.new("RGB",haze.size,tint)
+        sky.paste(glow,(x-w//4,line-154),haze.point(lambda v:115*(1-v/255)**2))
+    im=ImageChops.screen(im.convert("RGB"),sky).convert("RGBA")
+    rng=Random(31)
+    dust=Image.new("RGBA",(w,line))
+    d=ImageDraw.Draw(dust)
+    for i in range(720):
+        x,y=rng.randrange(w),rng.randrange(46,line)
+        light=rng.randrange(38,205)
+        if i%30==0:
+            d.line((x-3,y,x+3,y),fill=(130,206,255,light//2))
+            d.line((x,y-4,x,y+4),fill=(130,206,255,light//2))
+        d.point((x,y),fill=(202,236,255,light))
+    im.alpha_composite(dust)
+    for width,alpha in [(23,12),(9,15),(1,56)]:
+        rail=gradient(width,line,[(0,(92,129,255,0)),(.4,(92,129,255,alpha//4)),
+              (.85,(74,182,255,alpha)),(1,(133,244,255,alpha*3))])
+        for x in lanes:
+            im.alpha_composite(rail,(x-width//2,0))
     if guides:
-        guide=gradient(w,5,[(0,(82,176,255,0)),(.49,(82,176,255,6)),
-                            (.5,(133,206,255,26)),(.51,(82,176,255,6)),(1,(82,176,255,0))])
+        guide=gradient(w,5,[(0,(82,176,255,0)),(.5,(133,206,255,34)),(1,(82,176,255,0))])
         for y in range(line-PITCH,148,-PITCH):
             im.alpha_composite(guide,(0,y-2))
-    im.alpha_composite(string_light(w,.78),(0,line-32))
+    im.alpha_composite(string_light(w,.86),(0,line-32))
+    reflection=gradient(39,64,[(0,(89,230,255,145)),(1,(50,108,250,0))])
+    falloff=gradient(64,39,[(0,(0,0,0,0)),(.5,(0,0,0,255)),(1,(0,0,0,0))])
+    reflection.putalpha(ImageChops.multiply(reflection.getchannel("A"),
+                        falloff.getchannel("A").transpose(Image.Transpose.TRANSPOSE)))
+    for x in lanes:
+        im.alpha_composite(reflection,(x-19,line+2))
     return im
 
 
-def bloom(color,frame):
-    """Fourteen cached exposures over 224 ms. The contact point is (108,80)."""
+def spotlight(color,level):
+    im=spark(color)
     a=rgb(color)
-    t=frame/14
-    im=Image.new("RGBA",(216,116))
-    radius=round(22+44*t)
-    for w,h,blur,tint in [(radius,12,14,a),(radius,3,6,a),(9,15,6,a),(12,2,2,(255,255,255))]:
-        halo(im,(108-w,80-h,108+w,80+h),h,tint+(255,),blur)
-    im.putalpha(im.getchannel("A").point(lambda v:v*(1-t)**1.5))
-    draw=ImageDraw.Draw(im)
-    core=mix(a,(255,255,255),.87)+(round(255*(1-t)),)
-    length=round(20*(1-t))
-    draw.polygon([(108,80-length),(110,78),(108+length,80),(110,82),
-                  (108,80+length//2),(106,82),(108-length,80),(106,78)],fill=core)
-    direction=1 if a[2]>=a[1] else -1
-    for dx,dy,r in [(-46,31,2),(-34,64,1),(-12,26,2),(6,72,2),(35,53,1),(57,19,2)]:
-        x=108+direction*dx*(.23+t)
-        y=78-dy*(1-(1-t)**2)
-        draw.ellipse((x-r,y-r,x+r,y+r),fill=mix(a,(255,255,255),.68)+(round(255*(1-t*t)),))
+    halo(im,(74,17,106,59),12,a+(205,),10)
+    im.putalpha(im.getchannel("A").point(lambda v:v*level/8))
+    return im
+
+
+@lru_cache(maxsize=16)
+def rings(frame):
+    """Antialias the expanding wavefronts once, independent of hand colour."""
+    travel=1-(1-frame/16)**2
+    mask=Image.new("L",(648,480))
+    d=ImageDraw.Draw(mask)
+    for r,ratio,light in [(20+80*travel,.25,190),(12+62*travel,.32,255),
+                          (8+39*travel,1,170)]:
+        r*=3
+        d.ellipse((324-r,360-r*ratio,324+r,360+r*ratio),outline=light,width=4)
+    return mask.resize((216,160),Image.Resampling.LANCZOS)
+
+
+def bloom(color,frame):
+    """Sixteen exposures over 256 ms, anchored at (108, 120)."""
+    a=rgb(color)
+    white=(255,255,255)
+    t=frame/16
+    travel=1-(1-t)**2
+    im=Image.new("RGBA",(216,160))
+    for w,h,blur,tint in [(54,9,13,a),(13,36,10,a),(32,2,3,white)]:
+        halo(im,(108-w,120-h,108+w,min(133,120+h)),6,tint+(245,),blur)
+    length=round(92*(1-t))
+    for width,tint in [(16,a),(5,mix(a,white,.7)),(2,white)]:
+        beam=gradient(width,length,[(0,tint+(0,)),(1,tint+(255,))])
+        im.alpha_composite(beam,(108-width//2,120-length))
+    wave=Image.new("RGBA",im.size,mix(a,white,.55))
+    wave.putalpha(rings(frame))
+    im.alpha_composite(wave)
+    d=ImageDraw.Draw(im)
+    rng=Random(18)
+    for i in range(34):
+        x=108+rng.uniform(-84,84)*(.14+travel)
+        y=118-rng.uniform(20,112)*travel
+        tint=mix(a,white,rng.random())
+        d.line((x,y,x,y+1+i%3),tint,width=1+i%2)
+        if i%5==0:
+            d.line((x-2,y+2,x+2,y+2),white)
+    d.polygon([(108,98),(111,117),(152,120),(111,123),(108,132),
+               (105,123),(64,120),(105,117)],white)
+    im.putalpha(im.getchannel("A").point(lambda v:v*(1-t*t)**2))
     return im
 
 
 def badge():
-    im=Image.new("RGBA",(124,60))
-    halo(im,(18,18,105,42),12,(0,213,255,235),8)
-    ImageDraw.Draw(im).rounded_rectangle((18,18,105,42),12,fill="#1465a2",outline="#95ffff")
+    im=Image.new("RGBA",(138,60))
+    halo(im,(18,16,120,44),14,(0,201,255,220),8)
+    panel(im,(18,16,102,28),14,[(0,(31,116,170)),(1,(13,44,105))])
+    ImageDraw.Draw(im).rounded_rectangle((18,16,119,43),14,outline="#83faff")
     return im
 
 
@@ -162,17 +239,24 @@ def switch(on):
 def menu_surface(w,h):
     im=Image.new("RGBA",(w+48,h+48))
     halo(im,(20,26,w+28,h+32),18,(0,3,20,246),9)
-    panel(im,(24,24,w,h),16,[(0,(16,42,78)),(.44,(8,27,57)),(1,(5,20,47))])
-    ImageDraw.Draw(im).rounded_rectangle((24,24,w+23,h+23),16,outline="#4976aa")
+    panel(im,(24,24,w,h),21,[(0,(22,48,86)),(.44,(8,27,57)),(1,(5,20,47))])
+    ImageDraw.Draw(im).rounded_rectangle((24,24,w+23,h+23),21,outline="#34577d")
     return im
 
 
-def glass(w,h,selected):
+def scrim(w,h):
+    return Image.new("RGBA",(w,h),(1,6,24,108))
+
+
+def console(w,h):
+    im=Image.new("RGBA",(w,h))
+    panel(im,(0,0,w,h),h//2,[(0,(26,53,95,218)),(1,(8,23,52,195))])
+    return im
+
+
+def glass(w,h):
     im=Image.new("RGBA",(w*2,h*2))
-    top,bottom=((31,101,172),(14,56,130)) if selected else ((21,48,91),(8,26,59))
-    panel(im,(0,0,*im.size),18,[(0,top),(1,bottom)])
-    ImageDraw.Draw(im).rounded_rectangle((0,0,w*2-1,h*2-1),18,
-        outline="#68dbff" if selected else "#386095",width=2)
+    panel(im,(0,0,*im.size),h,[(0,(36,133,211)),(1,(27,74,158))])
     return im.resize((w,h),Image.Resampling.LANCZOS)
 
 
@@ -185,13 +269,14 @@ class Surfaces:
     def photo(self,source,*args):
         scale=self.canvas.factor
         key=(source,args,scale)
-        if key not in self.photos:
-            if len(self.photos)>160:
-                self.photos.pop(next(iter(self.photos)))
-            bitmap=source(*args)
-            if scale!=1:
-                bitmap=bitmap.resize((round(bitmap.width*scale),round(bitmap.height*scale)),Image.Resampling.LANCZOS)
-            self.photos[key]=ImageTk.PhotoImage(bitmap,master=self.canvas)
+        if key in self.photos:
+            return self.photos[key]
+        if len(self.photos)>=192:
+            self.photos.pop(next(iter(self.photos)))
+        bitmap=source(*args)
+        if scale!=1:
+            bitmap=bitmap.resize((round(bitmap.width*scale),round(bitmap.height*scale)),Image.Resampling.LANCZOS)
+        self.photos[key]=ImageTk.PhotoImage(bitmap,master=self.canvas)
         return self.photos[key]
 
     def draw(self,x,y,source,*args,**kw):
