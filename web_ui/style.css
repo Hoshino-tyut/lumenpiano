@@ -371,3 +371,25 @@ textarea {resize:vertical;margin:12px 0 6px;padding:10px;font:14px/1.6 Consolas,
 }
 #tour-dialog iframe {display:block}
 #tour-dialog::backdrop {opacity:1;background:#020c1b88;backdrop-filter:blur(9px)}
+
+/* The score floats above the canvas without moving the keyboard. */
+#sheet {
+  position:fixed;z-index:2;inset:calc(clamp(10px,2.2vh,28px) + 70px) var(--margin) auto;
+  display:flex;align-items:center;gap:8px;padding:0 14px 0 8px;border-radius:16px;
+  background:linear-gradient(105deg,#0b1a2c99,#06112073);backdrop-filter:blur(14px)
+}
+#sheet svg {flex:1;min-width:0;height:clamp(68px,10.5vh,94px);text-anchor:middle}
+#sheet-cycle {color:#c3d0e4;font-size:13px;width:68px;border-right:var(--edge);border-radius:0}
+#sheet .left {color:#76bdff}
+#sheet .right {color:#ffb375}
+#sheet .past {opacity:.32}
+#sheet .next {opacity:.84}
+#sheet .backing {opacity:.38}
+#sheet .playing :is(.left,.right) {filter:drop-shadow(0 0 4px currentColor);color:#a1ddff}
+#sheet .playing .right {color:#ffd1a4}
+#settings [data-sheet][aria-pressed=true] {background:#68baff24;border-color:#7fc5ff59}
+@media(max-width:940px) {
+  #sheet {top:calc(clamp(10px,2.2vh,28px) + 62px)}
+}
+body.immersive :is(header,#sheet) {transition:opacity .3s var(--ease)}
+body.immersive.quiet :is(header,#sheet) {opacity:0;pointer-events:none}

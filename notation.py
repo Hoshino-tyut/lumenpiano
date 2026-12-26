@@ -26,3 +26,17 @@ def staff_position(pitch, flats=False):
 def step_labels(pitches, flats=False):
     """Format one group from low to high, keeping simultaneous notes together."""
     return " + ".join(jianpu(n, flats) for n in sorted(pitches))
+
+
+def score_chord(step):
+    """Low to high, retaining the physical key even for folded MIDI pitches."""
+    notes = []
+    for key, pitch in sorted(step.items(), key=lambda pair: pair[1]):
+        # MIDI has no enharmonic spelling. Prefer Eb and Bb to D# and A#.
+        flats = pitch % 12 in (3, 10)
+        degree, octave = spell(pitch, flats)
+        pos = staff_position(pitch, flats)
+        ledger = list(range(0, pos - 1, -2) if pos <= 0 else range(12, pos + 1, 2))
+        notes.append(dict(key=key, degree=degree[-1], accidental=degree[:-1],
+                          octave=octave, position=pos, ledger=ledger))
+    return notes

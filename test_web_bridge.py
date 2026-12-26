@@ -283,6 +283,52 @@ class WebBridgeTests(unittest.TestCase):
         b.key_down("B")
         self.audio.note_on.assert_not_called()
 
+    def test_score_preference_and_free_play(self):
+        b = self.bridge
+        self.assertEqual(b.get_state()["score_groups"], [])
+        b.set_score_mode("staff")
+        self.assertEqual(b.enter_free_play()["score_groups"], [])
+        reopened = web.WebBridge(audio=self.audio, practice=web.stats.PracticeStats(self.history))
+        self.addCleanup(reopened.close)
+        self.assertEqual(reopened.get_state()["score_mode"], "staff")
+        self.assertEqual(reopened.set_score_mode("off")["score_groups"], [])
+        with self.assertRaises(ValueError):
+            reopened.set_score_mode("invalid")
+
+    def test_score_demo_cursor_and_loop(self):
+        b = self.bridge
+        b.set_score_mode("number")
+        start = b.load_text_score("[135] 2 3 4")
+        chord = start["score_groups"][2]
+        self.assertEqual([n["degree"] for n in chord], list("135"))
+        b.set_loop_a()
+        b.start_demo()
+        first = b.demo_step()
+        self.assertEqual((first["score_pos"], first["pos"]), (0, 1))
+        self.assertEqual(b.set_speed(1.5)["score_groups"][2], chord)
+        self.assertEqual(b.stop_demo()["score_pos"], 1)
+        loop = b.set_loop_b()
+        self.assertEqual(loop["score_groups"][2:6], start["score_groups"][2:4] * 2)
+        b.start_demo()
+        b.demo_step()
+        end = b.demo_step()
+        self.assertEqual((end["score_pos"], end["pos"]), (1, 0))
+        self.assertEqual(b.reset_song()["score_groups"][2], chord)
+
+    def test_score_tracks_physical_hands_and_import(self):
+        b = self.bridge
+        b.set_score_mode("staff")
+        both = b.select_song("dawn")
+        self.assertEqual([n["key"] for n in both["score_groups"][2]], ["D", "J"])
+        for key in ("D", "J"):
+            single = b.cycle_hand_mode()
+            self.assertEqual(single["current"], key)
+            self.assertEqual(single["score_groups"], both["score_groups"])
+        self.pick.return_value = web.ROOT / "assets" / "晨光.mid"
+        imported = b.import_score()
+        self.assertEqual(imported["score_pos"], 0)
+        self.assertEqual(imported["score_groups"][2], web.notation.score_chord(b._steps[0]))
+
     def test_settings(self):
         b = self.bridge
         self.assertEqual(b.set_speed(.75)["speed"], .75)

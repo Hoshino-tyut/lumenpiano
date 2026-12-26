@@ -6,6 +6,7 @@
 <title>LumenPiano 拾光琴</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="app.js"></script>
+<script defer src="score.js"></script>
 <script defer src="ocean.js"></script>
 </head>
 <body>
@@ -29,6 +30,10 @@
   <button class="ico" data-panel="stats" data-icon="stats" title="统计与成就"></button>
   <button class="ico" data-panel="settings" data-icon="settings" title="设置"></button>
 </header>
+<div id="sheet" class="glass" hidden>
+  <button id="sheet-cycle" title="切换同步乐谱 · F8"></button>
+  <svg role="img" aria-label="同步乐谱"></svg>
+</div>
 <div id="finish" aria-live="polite" hidden><p>演奏完成</p><strong id="grade"></strong><small id="advice"></small><button data-call="reset_song" data-icon="reset">再弹一次</button></div>
 <footer>
   <div role="group" id="keys" aria-label="琴键"></div>
@@ -76,7 +81,12 @@
       <button role="tab" id="tab-audio" data-tab="audio" aria-controls="pane-audio" aria-selected="false" tabindex="-1">音频与硬件</button>
     </div>
     <div class="pane" id="pane-practice" role="tabpanel" aria-labelledby="tab-practice">
-      <h3>练习</h3>
+      <h3>同步乐谱 · F8</h3>
+      <div class="strip" role="group" aria-label="同步乐谱">
+        <button data-sheet="off">关闭</button>
+        <button data-sheet="number">简谱</button>
+        <button data-sheet="staff">五线谱</button>
+      </div>
       <button id="key-view">琴键视图<span></span></button>
       <button data-call="cycle_hand_mode">练习模式<span id="hand"></span></button>
       <button data-call="toggle_rhythm_mode" role="switch">节奏闯关</button>

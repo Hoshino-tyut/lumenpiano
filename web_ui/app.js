@@ -152,7 +152,7 @@ function render(data) {
   $('.score').hidden=!s.total;
   $('#accuracy').textContent=s.hits+s.misses?Math.round(100*s.hits/(s.hits+s.misses))+'%':'—';
   $('#combo').textContent=s.combo;
-  $('#finish').hidden=!s.total||s.pos!==s.total;
+  $('#finish').hidden=!s.total||s.pos!==s.total||autoPlaying;
   $('#hand').textContent=handNames[s.hand_mode];
   $('#backend').textContent='当前音源 · '+[s.audio_backend,s.soundfont].filter(Boolean).join(' / ');
   const loop=s.loop_a===null?'':('A '+(s.loop_a+1)+(s.loop_b===null?'':' – B '+(s.loop_b+1)));
@@ -180,6 +180,7 @@ function render(data) {
   add($('#target'),'b',[...s.current].join(' + '));
   $('#tempo').textContent=(s.shift?'移调 '+s.shift+'  ·  ':'')+Math.round(s.bpm*s.speed)+' BPM';
   updateKeys(s,old);
+  renderSheet(s);
   if(s.speed!==old?.speed) $('#speed').innerHTML=icon('speed')+s.speed+'×';
   if(s.program!==old?.program) $('#program').innerHTML=icon('piano')+s.program;
   const lampStatus=s.light_status||'';
@@ -359,7 +360,13 @@ window.onkeydown=e=>{
   if(tour.open) return;
   if(e.code==='Escape'&&!welcomeBackdrop.hidden){closeWelcome();return}
   if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.open || !welcomeBackdrop.hidden) return;
-  if(e.code==='F11'){e.preventDefault();api.fullscreen()}
+  if(e.code==='F11'){
+    e.preventDefault();
+    api.fullscreen();
+    document.body.classList.toggle('immersive');
+    revealTransport();
+  }
+  if(e.code==='F8'){e.preventDefault();cycleSheet()}
   if(typing(e.target)) return;
   if(/^Key[A-Z]$/.test(e.code)) press(e.code,e.code.slice(-1));
   else if(BLACK_CODE[e.code]) {
@@ -371,7 +378,10 @@ window.onkeyup=e=>release(e.code);
 window.onblur=()=>{stopAutoplay();releaseAll();if(state) call('pause_timing')};
 document.onvisibilitychange=()=>{if(document.hidden) window.onblur()};
 $('#autoplay').onclick=toggleAutoplay;
-for(const b of all('[data-call]')) b.onclick=()=>{if(b.dataset.call==='reset_song')stopAutoplay();call(b.dataset.call)};
+for(const b of all('[data-call]')) b.onclick=()=>{
+  if(['reset_song','cycle_hand_mode','toggle_rhythm_mode'].includes(b.dataset.call)) stopAutoplay();
+  call(b.dataset.call);
+};
 // Direct pickers: one frosted popover per control instead of blind cycling.
 const menu=$('#menu');
 let menuAnchor=null;

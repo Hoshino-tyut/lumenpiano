@@ -17,6 +17,7 @@ import lights
 import midi_import
 import keyboard_adapt
 import musicxml_import
+import notation
 import openrgb_lights
 import runtime_paths
 import stats
@@ -72,6 +73,12 @@ class WebBridge:
         self._trainer = self._rhythm = False
         self._judgement_id = self._round_id = 0
         self._stats = practice or stats.PracticeStats()
+        self._score_path = self._stats.path.with_name("web-score-mode")
+        try:
+            mode = self._score_path.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            mode = "off"
+        self._score_mode = mode if mode in ("number", "staff") else "off"
         if audio is None:
             if soundfont_path is None:
                 soundfont_path = runtime_paths.find_default_soundfont()
@@ -153,6 +160,7 @@ class WebBridge:
         self._held.clear()
         self._direct_pitches.clear()
         self._fresh = set()
+        self._demo_pos = None
         self._wrong = ""
         self._pos = self._a if self._b is not None else 0
         self._due = self._last = self._grade = None
@@ -175,7 +183,31 @@ class WebBridge:
     def _current(self):
         return self._steps[self._pos] if self._pos < len(self._steps) else {}
 
+    @_locked
+    def set_score_mode(self, mode):
+        if mode not in ("off", "number", "staff"):
+            raise ValueError("未知乐谱模式")
+        self._score_mode = mode
+        result = self._state()
+        try:
+            self._score_path.parent.mkdir(parents=True, exist_ok=True)
+            self._score_path.write_text(mode, encoding="utf-8")
+        except OSError:
+            result["warning"] = "乐谱设置仅在本次启动生效"
+        return result
+
+    def _score_window(self, pos):
+        if self._score_mode == "off" or not self._steps:
+            return []
+        groups = []
+        for i in range(pos - 2, pos + 10):
+            if self._b is not None:
+                i = self._a + (i - self._a) % (self._b - self._a + 1)
+            groups.append(notation.score_chord(self._steps[i]) if 0 <= i < len(self._steps) else [])
+        return groups
+
     def _state(self):
+        score_pos = self._pos if self._demo_pos is None else self._demo_pos
         now = "".join(self._player(self._current()))
         end = self._b + 1 if self._b is not None else len(self._steps)
         preview = self._steps[self._pos:min(end, self._pos + 10)]
@@ -185,6 +217,8 @@ class WebBridge:
                     pos=self._pos, total=len(self._steps), current=now,
                     upcoming=["".join(self._player(step)) for step in preview],
                     groups=["".join(step) for step in preview],
+                    score_mode=self._score_mode, score_pos=score_pos,
+                    score_groups=self._score_window(score_pos),
                     audio_backend={"tinysoundfont": "TinySoundFont", "winmm": "WinMM",
                                    "null": "静音"}.get(backend, backend),
                     soundfont=self._soundfont, hand_mode=self.hand_mode,
@@ -396,6 +430,7 @@ class WebBridge:
 
     @_locked
     def stop_demo(self):
+        self._demo_pos = None
         for pitch in tuple(self._voices):
             if not self._pitch_held(pitch):
                 self._audio.note_off(pitch)
@@ -405,6 +440,7 @@ class WebBridge:
     @_locked
     def demo_step(self):
         if self._current():
+            self._demo_pos = self._pos
             self._advance(monotonic(), demo=True)
         return self._state()
 

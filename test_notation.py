@@ -2,11 +2,25 @@ import tkinter as tk
 import unittest
 from unittest.mock import Mock
 
-from notation import jianpu, staff_position, step_labels
+from notation import jianpu, score_chord, staff_position, step_labels
 from piano import Piano
 
 
 class NotationTests(unittest.TestCase):
+    def test_web_chord_spelling_and_coordinates(self):
+        notes = score_chord({"J": 87, "A": 61, "S": 46, "K": 72})
+        self.assertEqual([(n["key"], n["accidental"] + n["degree"],
+                           n["octave"], n["position"]) for n in notes],
+                         [("S", "♭7", -2, -8), ("A", "♯1", 0, 0),
+                          ("K", "1", 1, 7), ("J", "♭3", 2, 16)])
+        self.assertEqual([n["ledger"] for n in notes],
+                         [[0, -2, -4, -6, -8], [0], [], [12, 14, 16]])
+
+    def test_web_staff_outer_spaces(self):
+        for pitch, lines in [(59, [0]), (62, []), (79, []), (81, [12]), (83, [12])]:
+            self.assertEqual(score_chord({"A": pitch})[0]["ledger"], lines)
+        self.assertEqual(score_chord({}), [])
+
     def test_scale(self):
         for octave in range(3):
             for degree, offset in enumerate((0, 2, 4, 5, 7, 9, 11), 1):
