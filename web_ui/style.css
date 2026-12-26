@@ -76,6 +76,12 @@ h3 {color:var(--aqua);font-size:14px;margin:24px 0 8px}
 .song,#settings button {min-height:48px;width:100%;border-radius:10px;text-align:left;overflow-wrap:anywhere}
 .song span {white-space:nowrap}
 .song.active,#import {background:#36dcff19;color:var(--aqua)}
+.paste-score {margin-top:20px;padding:14px;border:var(--edge);border-radius:14px;background:#99cfff0a}
+.paste-score summary {cursor:pointer;color:var(--aqua);font-weight:600}
+#score-text {display:block;width:100%;resize:vertical;margin:12px 0 6px;padding:10px;border:var(--edge);border-radius:9px;background:#02081488;color:var(--ink);font:15px/1.6 Consolas,monospace;user-select:text}
+#score-text:focus-visible {outline:2px solid var(--aqua)}
+#play-score {width:100%;margin-top:12px;background:var(--aqua);color:#08172c;font-weight:600}
+#play-score:hover {background:#adfaff}
 #settings [role=switch]::after {content:"";width:36px;height:21px;border-radius:20px;background:radial-gradient(circle at 10px,white 7px,transparent 8px),#415573}
 #settings [aria-checked=true]::after {background:radial-gradient(circle at 26px,white 7px,transparent 8px),#078ea8}
 #settings small {display:block;margin:0 10px 12px}

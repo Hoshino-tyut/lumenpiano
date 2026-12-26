@@ -34,7 +34,16 @@
 </footer>
 <dialog class="glass" aria-labelledby="heading">
   <div class="title"><h2 id="heading"></h2><button id="close" data-icon="close" title="关闭"></button></div>
-  <section id="library"></section>
+  <section id="library">
+    <div id="song-list"></div>
+    <details class="paste-score" open>
+      <summary>粘贴字母谱 / 简谱</summary>
+      <textarea id="score-text" rows="4" spellcheck="false" aria-label="字母谱或数字简谱"
+                placeholder="1 1 5 5 6 6 5 - 或 AAGGHHG-"></textarea>
+      <small>简谱 1=C · [135] 同时按下 · 单独的 - 延长一拍</small>
+      <button id="play-score">立刻开弹</button>
+    </details>
+  </section>
   <section id="settings">
     <h3>练习</h3>
     <button data-call="cycle_hand_mode">练习模式<span id="hand"></span></button>

@@ -42,6 +42,33 @@ class WebBridgeTests(unittest.TestCase):
             self.bridge.select_song("none")
         self.assertEqual(self.bridge.get_state()["current"], "ADG")
 
+    @patch("app_web.lights.Lights")
+    def test_load_text_score(self, factory):
+        b = self.bridge
+        led = factory.return_value
+        led.status = "灯光同步中"
+        b.toggle_lights()
+        b.key_down("A")
+        b.set_loop_a()
+        b.set_loop_b()
+        state = b.load_text_score("[135] - 0 +1", bpm=120)
+        self.assertEqual((state["song_id"], state["title"], state["bpm"]),
+                         ("paste", "粘贴乐谱", 120))
+        self.assertEqual((state["pos"], state["total"], state["held"]), (0, 2, []))
+        self.assertIsNone(state["loop_a"])
+        self.assertIsNone(state["loop_b"])
+        self.assertEqual(state["delays"], [1.5, 0.5])
+        self.assertEqual(state["current"], "ADG")
+        self.assertEqual(led.target[0], "ADG")
+        b.select_song("twinkle")
+        self.assertEqual(b.select_song("paste")["delays"], [1.5, 0.5])
+        state = b.load_text_score("ZP", title="练习")
+        self.assertEqual((state["title"], state["current"]), ("练习", "Z"))
+        self.assertEqual(sum(s["id"] == "paste" for s in state["songs"]), 1)
+        with self.assertRaisesRegex(ValueError, "音符"):
+            b.load_text_score("---")
+        self.assertEqual(b.get_state()["groups"], ["Z", "P"])
+
     def test_dawn_hold_chord(self):
         b = self.bridge
         self.assertEqual(b.select_song("dawn")["current"], "DJ")
