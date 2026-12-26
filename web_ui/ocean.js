@@ -133,8 +133,13 @@ function falling(t,dt) {
   ctx.font='600 '+Math.round(size*.9)+'px "Segoe UI"';
   ctx.textAlign='center';
   ctx.textBaseline='middle';
+  const beatSec=60/Math.max(40,state.bpm||80);
+  const delays=state.delays||[];
+  let offsetBeats=travel;
   state.upcoming.forEach((group,i)=>{
-    const baseY=line-size*1.05-(i+travel)*step;
+    const baseY=line-size*1.05-offsetBeats*step;
+    const stepDur=(delays[i]||beatSec)/beatSec;
+    offsetBeats+=Math.max(0.32,Math.min(2.4,stepDur));
     if(baseY<60) return;
     const alpha=Math.min(1,(baseY-60)/90);
     for(const k of group) {

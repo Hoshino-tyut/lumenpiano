@@ -71,11 +71,13 @@ class WebBridge:
                 shift = transpose.best_transpose(pitches)["semitones"]
                 melody = midi_import.transpose_melody(melody, shift)
             steps = midi_import.chord_steps(melody.groups, KEYS, NOTES)
+            delays = melody.step_delays()
         else:
             notes = song["notes"]
             groups = notes.split() if " " in notes else notes
             steps = [{k: PITCH[k] for k in group} for group in groups]
-        self._song, self._steps, self._shift = song, steps, shift
+            delays = [60.0 / song["bpm"]] * len(steps)
+        self._song, self._steps, self._delays, self._shift = song, steps, delays, shift
         self.reset_song()
 
     @_locked
@@ -118,6 +120,7 @@ class WebBridge:
                     bpm=self._song["bpm"], speed=self._speed, shift=self._shift,
                     pos=self._pos, total=len(self._steps), current=now,
                     upcoming=["".join(step) for step in self._steps[self._pos:self._pos+10]],
+                    delays=self._delays[self._pos:self._pos+10],
                     fingers=fingering.format_fingering(now) if self._fingers else {},
                     notes={k: midi_import.pitch_name(n) for k, n in self._current().items()},
                     held=list(self._held), wrong=self._wrong,

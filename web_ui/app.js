@@ -123,7 +123,8 @@ function autoStep() {
     return;
   }
   const group=state.upcoming[0];
-  const ms=Math.max(120,60000/state.bpm/state.speed);
+  const sec=(state.delays && state.delays[0])?state.delays[0]:(60/state.bpm);
+  const ms=Math.max(60,(sec*1000)/state.speed);
   for(const k of group) {
     if(!keycaps[k]) continue;
     keycaps[k].classList.add('down');

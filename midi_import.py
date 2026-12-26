@@ -6,11 +6,26 @@ from transpose import transpose_pitches
 
 
 class Melody(list):
-    def __init__(self,line,*,synchronous=True):
+    def __init__(self,line,*,synchronous=True,ticks_per_beat=480,tempo=500000):
         self.synchronous=synchronous
+        self.ticks_per_beat=ticks_per_beat or 480
+        self.tempo=tempo or 500000
         self.ticks=sorted(line)
         self.groups=[tuple(sorted(line[t])) for t in self.ticks]
         super().__init__(group[-1] for group in self.groups)
+
+    def step_delays(self):
+        """Return real seconds from each step to the next using MIDI ticks & tempo."""
+        sec_per_tick=(self.tempo/1_000_000.0)/self.ticks_per_beat
+        beat=self.tempo/1_000_000.0
+        delays=[]
+        for i,t in enumerate(self.ticks):
+            if i+1<len(self.ticks):
+                dt=(self.ticks[i+1]-t)*sec_per_tick
+                delays.append(max(0.05,min(4.0,dt)))
+            else:
+                delays.append(max(0.15,min(2.0,beat)))
+        return delays
 
 
 def transpose_melody(melody,semitones):
@@ -21,7 +36,9 @@ def transpose_melody(melody,semitones):
     for tick,group in zip(melody.ticks,melody.groups):
         shifted=[max(0,min(127,p)) for p in transpose_pitches(group,semitones)]
         line[tick]=set(shifted)
-    return Melody(line,synchronous=melody.synchronous)
+    return Melody(line,synchronous=melody.synchronous,
+                  ticks_per_beat=getattr(melody,"ticks_per_beat",480),
+                  tempo=getattr(melody,"tempo",500000))
 
 
 def merge_tracks(a,b):
@@ -32,7 +49,8 @@ def merge_tracks(a,b):
     for part in (a,b):
         for tick,group in zip(part.ticks,part.groups):
             line.setdefault(tick,set()).update(group)
-    return Melody(line)
+    return Melody(line,ticks_per_beat=getattr(a,"ticks_per_beat",480),
+                  tempo=getattr(a,"tempo",500000))
 
 
 def chord_steps(groups,keys,pitches):
@@ -72,6 +90,14 @@ def load_tracks(path):
             continue
         except (EOFError,OSError,ValueError,IndexError,KeyError) as exc:
             raise ValueError("MIDI 文件损坏或格式不受支持。") from exc
+    tempo=500000
+    for track in midi.tracks:
+        for msg in track:
+            if msg.type=="set_tempo":
+                tempo=msg.tempo
+                break
+        if tempo!=500000:
+            break
     result=[]
     for index,track in enumerate(midi.tracks,1):
         line={}
@@ -82,7 +108,10 @@ def load_tracks(path):
                 line.setdefault(tick,set()).add(msg.note)
         if line:
             name=" ".join(track.name.replace("\x00","").split())[:48]
-            result.append((name or f"音轨 {index}",Melody(line,synchronous=midi.type!=2)))
+            result.append((name or f"音轨 {index}",
+                           Melody(line,synchronous=midi.type!=2,
+                                  ticks_per_beat=midi.ticks_per_beat or 480,
+                                  tempo=tempo)))
     if not result:
         raise ValueError("没有可跟弹的音符。已略过鼓轨和空轨。")
     return result
