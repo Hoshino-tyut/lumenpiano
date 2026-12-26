@@ -5,6 +5,7 @@ from time import perf_counter
 import surfaces as fx
 import hand_colors as hands
 import practice
+import notation
 from midi_import import pitch_name
 from fingering import format_fingering
 
@@ -262,7 +263,7 @@ class Stage:
                 p.show_pitch_names,p.show_colors,p.loading,
                 p.filename,id(p.song),p.index,p.track_index,p.partner,p.want_lights,
                 p.restarting,p.audio,str(p.lights.status) if p.lights else "",self.menu,
-                self.immersive)
+                self.immersive,p.show_notation)
         rebuild=self.layout!=layout
         if rebuild:
             self.layout=layout
@@ -278,7 +279,7 @@ class Stage:
             self.keys=self.geometry(p.hard)
             if not self.immersive:
                 self.chrome(now)
-        if not self.immersive:
+        if not self.immersive or p.show_notation:
             self.progress(now)
         self.keyboard(now,rebuild)
         if self.menu:
@@ -291,15 +292,26 @@ class Stage:
 
     def progress(self,now):
         p=self.p
-        if self.immersive:
-            return
-        signature=(p.pos,p.errors,tuple(sorted(p.held)) if not p.song else None,p.autoplay,p.auto_done)
+        signature=(p.pos,p.errors,tuple(sorted(p.held)) if not p.song else None,p.autoplay,p.auto_done,
+                   p.auto_pos if p.autoplay and p.show_notation else None)
         if self.progress_state==signature:
             return
         self.progress_state=signature
         self.c.delete("counter")
         # Item ids grow with creation; display order does not (notes are raised).
         before=max(self.c.find_all(),default=0)
+        if p.show_notation:
+            groups=p.notation_steps()
+            if groups:
+                self.score(groups)
+        if not self.immersive:
+            self.progress_details(now)
+        for item in self.c.find_all():
+            if item>before:
+                self.c.addtag_withtag("counter",item)
+
+    def progress_details(self,now):
+        p=self.p
         text,box=self.text,self.box
         if p.song:
             text(856,78,"进度",15,MUTED)
@@ -316,9 +328,56 @@ class Stage:
         elif not now and not p.song:
             title=" + ".join(sorted(p.held)) or "试试同时按下 A、D、G"
             text(W//2,295,title,20,TEXT,"center",True,780)
-        for item in self.c.find_all():
-            if item>before:
-                self.c.addtag_withtag("counter",item)
+
+    def score(self,groups):
+        self.box(356,54,456,86,"#061632",12,outline="#315382")
+        self.box(362,59,108,76,"#154386",9,outline=MINT)
+        if self.p.show_notation=="staff":
+            self.staff(groups)
+            return
+        for i,group in enumerate(groups):
+            color=MINT if i==0 else TEXT
+            # Paint dots separately: combining marks can overlap in Tk fonts.
+            cols=min(4,len(group))
+            rows=(len(group)+cols-1)//cols
+            size=min(24,60//rows,80//cols)
+            for j,pitch in enumerate(group):
+                row,col=divmod(j,cols)
+                width=min(cols,len(group)-row*cols)
+                x=416+110*i+(col-(width-1)/2)*min(30,96/cols)
+                y=97+((rows-1)/2-row)*70/rows
+                degree,octave=notation.spell(pitch)
+                self.text(x,y,degree,size,color,"center",True)
+                for d in range(abs(octave)):
+                    self.dot(x,y+(-1 if octave>0 else 1)*(.65*size+4*d),color,1.5)
+
+    def staff(self,groups):
+        c=self.c
+        notes=[[(notation.staff_position(n),notation.spell(n)[0][:-1]) for n in group]
+               for group in groups]
+        # Keep a stable scale across the usual keyboard range. Fit outliers too.
+        positions=[pos for group in notes for pos,_ in group]
+        low,high=min(-7,min(positions)),max(18,max(positions))
+        step=68/(high-low)
+        def y(pos):
+            return 131-(pos-low)*step
+        for line in range(2,11,2):
+            c.create_line(367,y(line),801,y(line),fill="#6889ba",tags="staff")
+        for i,group in enumerate(notes):
+            color=MINT if i==0 else TEXT
+            center=416+110*i
+            previous=None
+            offset=0
+            for pos,accidental in group:
+                offset=3*step if previous is not None and pos-previous<=1 and not offset else 0
+                previous=pos
+                x=center+offset
+                for line in range(0,pos-1,-2) if pos<=0 else range(12,pos+1,2):
+                    c.create_line(x-7,y(line),x+7,y(line),fill=MUTED)
+                if accidental:
+                    self.text(center-12,y(pos),accidental,12,color,"center",face="Segoe UI Symbol")
+                c.create_oval(x-1.5*step,y(pos)-step,x+1.5*step,y(pos)+step,
+                              fill=color,outline="",tags="notehead")
 
     def result_card(self,p):
         text,box=self.text,self.box
@@ -482,6 +541,7 @@ class Stage:
                    ("练习报告与弱项",p.open_stats,False),
                    ("MIDI 自动移调（白键适配）",p.toggle_auto_transpose,getattr(p,"auto_transpose",False)),
                    ("指法数字提示（1–5）",p.toggle_fingering,getattr(p,"show_fingering",False)),
+                   ("识谱显示："+p.NOTATION_NAMES[p.show_notation],p.toggle_notation,bool(p.show_notation)),
                    ("节奏闯关模式",p.toggle_rhythm_mode,getattr(p,"rhythm_mode",False)),
                    ("停止演示" if p.autoplay else "自动演示当前曲目",p.toggle_autoplay,p.autoplay)]
             if p.tracks:
@@ -490,19 +550,21 @@ class Stage:
             items.append(("重新开始    空格",lambda:p.select(p.index),False))
             items.append(("重启加载最新版",p.restart,False))
         self.regions.clear()
-        h=61+len(items)*41
+        stride=min(41,(H-118)//len(items))
+        h=61+len(items)*stride
         self.box(x,50,264,h,"#061632",14,outline="#45649a")
         self.text(x+20,75,title,15,MUTED,"w",True)
         self.text(x+239,75,"×",19,TEXT,"center")
         self.hit(x+219,58,36,34,self.dismiss)
         for i,(name,fn,active) in enumerate(items):
-            y=94+41*i
+            y=94+stride*i
+            height=stride-3
             if active:
-                self.box(x+10,y,244,38,"#154386")
-            self.text(x+24,y+19,name,15,TEXT,limit=203)
+                self.box(x+10,y,244,height,"#154386")
+            self.text(x+24,y+height/2,name,15,TEXT,limit=203)
             if active:
-                self.dot(x+234,y+19,MINT)
-            self.hit(x+10,y,244,38,lambda fn=fn:self.run_action(fn))
+                self.dot(x+234,y+height/2,MINT)
+            self.hit(x+10,y,244,height,lambda fn=fn:self.run_action(fn))
 
     def tint(self,k):
         return self.p.palette[int(k in hands.RIGHT_KEYS)] if self.p.show_colors else NEUTRAL
@@ -518,6 +580,8 @@ class Stage:
                 continue
             y=STRIKE-(pos-value)*PITCH
             ceiling=143 if any(self.keys[k][0]<345 or self.keys[k][0]>826 for k in group) else 54
+            if p.show_notation:
+                ceiling=148
             if y<ceiling+30:
                 if pos>p.pos:
                     break
