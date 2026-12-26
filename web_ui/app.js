@@ -45,6 +45,13 @@ const handPills={both:'双手',left:'左手',right:'右手'};
 const arpModes=[null,'up','down','updown'];
 const LEFT=new Set('QWERTASDFGZXCVB');
 const SPEEDS=[.5,.75,1,1.25,1.5,2];
+// Number row, C♯4–D♯6. e.code stays layout-independent.
+const BLACK_CODE={
+  Digit1:61,Digit2:63,Digit3:66,Digit4:68,Digit5:70,
+  Digit6:73,Digit7:75,Digit8:78,Digit9:80,Digit0:82,
+  Minus:85,Equal:87,
+};
+const BLACK_LABEL={61:'1',63:'2',66:'3',68:'4',70:'5',73:'6',75:'7',78:'8',80:'9',82:'0',85:'-',87:'='};
 // Mirrors piano.Piano.PROGRAMS; the bridge only exposes a one-step cycle.
 const PROGRAMS=['钢琴','电钢琴','八音盒','管风琴','弦乐','吉他'];
 const WORDS={perfect:'完美',good:'很好',miss:'错过'};
@@ -326,8 +333,10 @@ function makeKeys() {
       if(pianoView && state.white_pitches[letters[i+1]]-state.white_pitches[k]===2) {
         const pitch=state.white_pitches[k]+1;
         const ebony=add(row,'button','','ebony');
-        ebony.setAttribute('aria-label',state.pitches[k].replace(/^./,'$&♯'));
+        const hint=BLACK_LABEL[pitch];
+        ebony.setAttribute('aria-label',state.pitches[k].replace(/^./,'$&♯')+(hint?'，快捷键 '+hint:''));
         ebony.style.left=((i+1)*100/letters.length)+'%';
+        if(hint) add(ebony,'span',hint,'shortcut').setAttribute('aria-hidden','true');
         blackKeys.set(pitch,ebony);
         bindKey(ebony,pitch);
       }
@@ -339,10 +348,19 @@ function makeKeys() {
   }
   resize();
 }
+function typing(target) {
+  const tag=target?.tagName;
+  return tag==='INPUT' || tag==='TEXTAREA' || !!target?.isContentEditable;
+}
 window.onkeydown=e=>{
   if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.open) return;
   if(e.code==='F11'){e.preventDefault();api.fullscreen()}
+  if(typing(e.target)) return;
   if(/^Key[A-Z]$/.test(e.code)) press(e.code,e.code.slice(-1));
+  else if(BLACK_CODE[e.code]) {
+    if(blackKeys.has(BLACK_CODE[e.code])) e.preventDefault();
+    press(e.code,BLACK_CODE[e.code]);
+  }
 };
 window.onkeyup=e=>release(e.code);
 window.onblur=()=>{stopAutoplay();releaseAll();if(state) call('pause_timing')};

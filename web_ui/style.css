@@ -120,6 +120,13 @@ footer {position:fixed;inset:auto var(--margin) 0}
   background:linear-gradient(174deg,#171c26,#05070d 42%,#0e1119 88%,#252b36);
   box-shadow:inset 1px 0 #ffffff1c,inset 0 -1px #a6b2c367,0 2px 3px #000;
 }
+.ebony .shortcut {
+  position:absolute;z-index:1;left:0;right:0;bottom:10%;
+  font:500 clamp(7px,.5vw,10px)/1 "Segoe UI",sans-serif;text-align:center;
+  color:#c5d0de8c;pointer-events:none;text-shadow:0 1px 1px #000c;
+}
+.ebony:hover .shortcut {color:#d7e3f2c4}
+.ebony.down .shortcut {color:#eaf4ffde}
 .qwerty {width:min(100%,1100px);margin:auto;--gap:clamp(5px,1vh,10px)}
 .qwerty .row {height:clamp(46px,8.4vh,92px);gap:var(--gap)}
 .qwerty .row+.row {margin-top:var(--gap)}
