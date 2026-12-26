@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾光琴 · 玩法引导</title>
+<style>
+*{box-sizing:border-box}
+:root{
+  --bg:#061022;
+  --panel:rgba(11,24,46,.86);
+  --card:rgba(16,33,62,.76);
+  --border:rgba(133,223,255,.22);
+  --accent:#73d6ff;
+  --accent-strong:#4db8ff;
+  --ink:#eef7ff;
+  --muted:#9db7d4;
+}
+html,body{margin:0;height:100%;background:radial-gradient(circle at 20% 0%,#0f274c 0%,#061022 58%,#040a16 100%);color:var(--ink);font:15px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column}
+[hidden]{display:none!important}
+button{background:rgba(120,210,255,.12);color:var(--ink);border:1px solid var(--border);border-radius:10px;cursor:pointer;white-space:nowrap;padding:9px 15px;font:inherit;transition:background .18s,border-color .18s,transform .15s}
+button:hover{background:rgba(120,210,255,.24);border-color:rgba(133,223,255,.5)}
+button:disabled{opacity:.38;cursor:default}
+button.primary{background:linear-gradient(135deg,#3ea9ff,#6d7bff);border-color:transparent;color:#fff;font-weight:600}
+button.primary:hover{filter:brightness(1.08)}
+
+/* Hub view */
+#hub{flex:1;display:flex;flex-direction:column;padding:24px clamp(16px,4vw,44px);overflow:auto}
+.hub-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;flex-wrap:wrap}
+.hub-title{display:flex;align-items:center;gap:12px}
+.hub-badge{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#3ea9ff,#7d6bff);display:grid;place-items:center;font-weight:700;font-size:18px;box-shadow:0 8px 24px rgba(62,169,255,.32);flex:none}
+.hub-title h1{margin:0;font-size:21px;font-weight:650;letter-spacing:.3px}
+.hub-title p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.hub-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:1080px;width:100%;margin:auto 0}
+.tour-card{background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;text-align:left;padding:0;backdrop-filter:blur(12px);box-shadow:0 14px 36px rgba(2,8,22,.42);transition:transform .2s,border-color .2s,box-shadow .2s}
+.tour-card:hover{transform:translateY(-3px);border-color:rgba(133,223,255,.58);box-shadow:0 18px 42px rgba(10,40,90,.5);background:rgba(20,40,74,.86)}
+.card-thumb{position:relative;aspect-ratio:16/9;background:#040a16;overflow:hidden;border-bottom:1px solid rgba(133,223,255,.14)}
+.card-thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s}
+.tour-card:hover .card-thumb img{transform:scale(1.03)}
+.card-tag{position:absolute;top:10px;right:10px;background:rgba(5,16,36,.82);color:var(--accent);border:1px solid rgba(133,223,255,.34);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;backdrop-filter:blur(6px)}
+.card-body{padding:15px 18px 16px;display:flex;flex-direction:column;gap:6px;flex:1}
+.card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-body h2{margin:0;font-size:17px;color:#fff;font-weight:650}
+.card-go{font-size:13px;color:var(--accent);font-weight:600}
+.card-body p{margin:0;font-size:13.5px;color:var(--muted);line-height:1.55;white-space:normal}
+.hub-foot{margin-top:18px;text-align:center;font-size:12.5px;color:var(--muted)}
+
+/* Player view (ClickHere spotlight engine) */
+#player{flex:1;display:flex;flex-direction:column;height:100%}
+header,footer{display:flex;align-items:center;gap:12px;padding:12px 3vw;background:rgba(7,16,34,.92)}
+header strong{margin-right:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:16px}
+header span,footer span{color:var(--muted);font-size:13.5px;flex:none}
+progress{width:100%;height:4px;appearance:none;border:0;accent-color:#73d6ff;display:block}
+progress::-webkit-progress-bar{background:#182844}
+progress::-webkit-progress-value{background:linear-gradient(90deg,#49baff,#8f7cff);transition:width .28s}
+main{position:relative;overflow:hidden;flex:1;background:#040a16;isolation:isolate}
+#stage,#stage img,article,#hit{position:absolute}
+#stage img{width:100%;height:100%;border-radius:10px;user-select:none;display:block}
+#hit{padding:0;background:transparent;border:none;border-radius:8px;outline:3px solid #fff;box-shadow:0 0 0 100vmax rgba(4,10,24,.72)}
+#hit:after{content:"";position:absolute;inset:-5px;box-shadow:0 0 0 4px #78d8ff;border-radius:11px;animation:pulse 1.6s infinite;pointer-events:none}
+#hit:focus-visible{outline-color:#ffd756}
+@keyframes pulse{to{inset:-22px;opacity:0}}
+article{background:#ffffff;color:#1b2438;width:min(330px,90%);padding:16px 20px;border-radius:14px;line-height:1.65;box-shadow:0 12px 42px rgba(2,8,26,.55);overflow:auto;max-height:36%;overflow-wrap:anywhere;white-space:pre-wrap}
+article small{display:inline-block;vertical-align:2px;background:#e8f4ff;color:#1c6dd0;border-radius:8px;padding:2px 8px;font-size:12.5px;font-weight:700;margin-right:8px}
+article b{font-size:17px;color:#141e33}
+article div{color:#46536b;margin-top:5px;font-size:14px}
+article.wrong b{color:#c65823}
+footer{justify-content:space-between;text-align:center}
+#done{position:absolute;inset:0;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at center,rgba(16,38,74,.86),rgba(4,10,22,.94))}
+.done-box{background:rgba(12,26,50,.92);border:1px solid var(--border);border-radius:20px;padding:28px 32px;max-width:420px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.done-box h2{margin:0 0 8px;font-size:21px}
+.done-box p{margin:0 0 22px;color:var(--muted);font-size:14px}
+.done-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+
+@media(max-width:720px){
+  .hub-grid{grid-template-columns:1fr}
+  header,footer{gap:7px;padding:10px 10px}
+  button{padding:8px 11px;font-size:13px}
+  footer span{flex:1;font-size:12px}
+  article{padding:13px 15px;font-size:13.5px}
+}
+@media(prefers-reduced-motion:reduce){#hit:after{animation:none}}
+</style>
+</head>
+<body>
+<section id="hub" aria-label="玩法引导中心">
+  <div class="hub-head">
+    <div class="hub-title">
+      <div class="hub-badge">✦</div>
+      <div>
+        <h1>拾光琴 · 玩法引导</h1>
+        <p>4 套互动教程，跟着聚光灯点一遍就能上手，不会改动当前曲目或设置</p>
+      </div>
+    </div>
+    <button id="hub-close" class="primary" hidden>返回弹琴</button>
+  </div>
+  <div class="hub-grid" id="hub-grid"></div>
+  <div class="hub-foot">提示：进入教程后支持点击高亮区域推进，也可用键盘 ← / → 切换、F 聚焦热点、R 重玩、Esc 返回</div>
+</section>
+
+<section id="player" hidden aria-label="互动引导播放器">
+  <header>
+    <button id="back-hub">← 全部玩法</button>
+    <strong id="tour-title"></strong>
+    <span id="counter"></span>
+    <button id="view">聚焦热点</button>
+    <button id="close-player" hidden>返回弹琴</button>
+  </header>
+  <progress id="prog" value="1" max="1"></progress>
+  <main id="main">
+    <div id="stage">
+      <img id="shot" alt="拾光琴界面截图">
+      <button id="hit" aria-label="点击高亮按钮"></button>
+    </div>
+    <article id="tip"><small></small><b></b><div></div></article>
+    <div id="done" hidden>
+      <div class="done-box">
+        <h2 id="done-title">已完成本套引导</h2>
+        <p id="done-desc">现在可以去琴上亲手试一遍，或切换下一套玩法教程。</p>
+        <div class="done-actions">
+          <button id="done-replay">再玩一遍</button>
+          <button id="done-hub" class="primary">切换其他玩法</button>
+          <button id="done-exit" hidden>回去弹琴</button>
+        </div>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <button id="prev">← 上一步</button>
+    <span>模拟交互引导 · 不会改动真实设置</span>
+    <button id="reset">↻ 重玩</button>
+  </footer>
+</section>
+
+<script src="data.js"></script>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const inFrame = window.parent && window.parent !== window;
+  const hub = $("#hub"), grid = $("#hub-grid"), player = $("#player");
+  const stage = $("#stage"), hit = $("#hit"), main = $("#main"), tip = $("#tip"), img = $("#shot");
+  const narrow = matchMedia("(max-width:700px)");
+  let active = null, idx = 0, focusView = narrow.matches, timer = null, ready = false;
+
+  if (inFrame) {
+    $("#hub-close").hidden = false;
+    $("#close-player").hidden = false;
+    $("#done-exit").hidden = false;
+  }
+
+  function exitApp() {
+    if (inFrame) window.parent.postMessage("close-preview", "*");
+  }
+
+  $("#hub-close").onclick = $("#close-player").onclick = $("#done-exit").onclick = exitApp;
+
+  // Render 4 tour cards
+  tours.forEach((t, n) => {
+    const card = document.createElement("button");
+    card.className = "tour-card";
+    card.type = "button";
+    card.dataset.tour = String(n);
+    card.innerHTML =
+      '<div class="card-thumb">' +
+        '<img src="' + t.steps[0].image + '" alt="' + t.name + '">' +
+        '<span class="card-tag">' + t.steps.length + ' 步互动</span>' +
+      '</div>' +
+      '<div class="card-body">' +
+        '<div class="card-top"><h2>' + (n + 1) + '. ' + t.name + '</h2><span class="card-go">开始体验 →</span></div>' +
+        '<p>' + t.desc + '</p>' +
+      '</div>';
+    card.onclick = () => startTour(n);
+    grid.appendChild(card);
+  });
+
+  function showHub() {
+    clearTimeout(timer);
+    active = null;
+    player.hidden = true;
+    hub.hidden = false;
+  }
+
+  function startTour(n) {
+    active = tours[n];
+    idx = 0;
+    focusView = narrow.matches;
+    $("#tour-title").textContent = "拾光琴 · " + active.name;
+    $("#prog").max = active.steps.length;
+    $("#view").textContent = focusView ? "看全景" : "聚焦热点";
+    hub.hidden = true;
+    player.hidden = false;
+    showStep();
+  }
+
+  function layout() {
+    if (!active || !ready || !active.steps[idx]) return;
+    const { box: b, side } = active.steps[idx];
+    const W = main.clientWidth, H = main.clientHeight;
+    if (!W || !H || !img.naturalWidth) return;
+    const fit = Math.min((W - 24) / img.naturalWidth, (H - 24) / img.naturalHeight);
+    const w = fit * img.naturalWidth, h = fit * img.naturalHeight;
+    const scale = focusView
+      ? Math.max(1, Math.min(
+          (W * 0.72) / ((b.w * w) / 100),
+          (H * 0.44) / ((b.h * h) / 100),
+          Math.max(3, 1100 / w, 680 / h, 4400 / (b.w * w), 4400 / (b.h * h))
+        ))
+      : 1;
+    const sw = w * scale, sh = h * scale;
+    const x = focusView ? W / 2 : (w * (b.x + b.w / 2)) / 100 + (W - w) / 2;
+    const y = focusView ? H / 2 : (h * (b.y + b.h / 2)) / 100 + (H - h) / 2;
+    Object.assign(stage.style, {
+      width: sw + "px",
+      height: sh + "px",
+      left: x - (sw * (b.x + b.w / 2)) / 100 + "px",
+      top: y - (sh * (b.y + b.h / 2)) / 100 + "px",
+    });
+    const dx = (sw * b.w) / 200 + 18, dy = (sh * b.h) / 200 + 18;
+    tip.style.maxHeight = "";
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    const points = {
+      上: [x - tw / 2, y - dy - th],
+      下: [x - tw / 2, y + dy],
+      左: [x - dx - tw, y - th / 2],
+      右: [x + dx, y - th / 2],
+    };
+    const order = [side, "下", "上", "左", "右"];
+    const best = order.find((s) => {
+      if (!points[s]) return false;
+      const [px, py] = points[s];
+      return s === "上" || s === "下"
+        ? py >= 8 && py + th <= H - 8
+        : px >= 8 && px + tw <= W - 8;
+    });
+    const [tx, ty] = points[best] || [(W - tw) / 2, H - th - 8];
+    tip.style.left = Math.max(8, Math.min(W - tw - 8, tx)) + "px";
+    tip.style.top = Math.max(8, Math.min(H - th - 8, ty)) + "px";
+  }
+
+  function showStep() {
+    clearTimeout(timer);
+    ready = false;
+    const steps = active.steps;
+    const s = steps[idx];
+    $("#counter").textContent = Math.min(idx + 1, steps.length) + " / " + steps.length;
+    $("#prog").value = Math.min(idx + 1, steps.length);
+    $("#prev").disabled = idx === 0;
+    stage.hidden = tip.hidden = $("#view").hidden = !s;
+    $("#done").hidden = !!s;
+    if (!s) {
+      $("#done-title").textContent = "已完成「" + active.name + "」引导";
+      $("#done-hub").focus();
+      return;
+    }
+    tip.classList.remove("wrong");
+    tip.scrollTop = 0;
+    tip.querySelector("small").textContent = String(idx + 1).padStart(2, "0");
+    tip.querySelector("b").textContent = s.title;
+    tip.querySelector("div").textContent = s.hint;
+    Object.assign(hit.style, {
+      left: s.box.x + "%",
+      top: s.box.y + "%",
+      width: s.box.w + "%",
+      height: s.box.h + "%",
+    });
+    stage.style.visibility = "hidden";
+    img.onload = () => {
+      ready = true;
+      layout();
+      stage.style.visibility = "";
+      if (!matchMedia("(prefers-reduced-motion:reduce)").matches) {
+        stage.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 220 });
+        tip.animate([{ transform: "translateY(8px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 200 });
+      }
+    };
+    img.src = s.image;
+  }
+
+  hit.onclick = () => {
+    if (ready && active) { idx++; showStep(); }
+  };
+
+  main.onclick = (e) => {
+    if (!active || !ready || hit.contains(e.target) || tip.contains(e.target) || $("#done").contains(e.target)) return;
+    const s = active.steps[idx];
+    if (!s) return;
+    tip.classList.add("wrong");
+    tip.querySelector("div").textContent = "请点击高亮的「" + s.title + "」继续";
+    layout();
+    hit.animate([{ outlineColor: "#ffc047" }, { outlineColor: "#ffffff" }], { duration: 260, iterations: 3 });
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      tip.classList.remove("wrong");
+      tip.querySelector("div").textContent = s.hint;
+      layout();
+    }, 1800);
+  };
+
+  $("#prev").onclick = () => { if (active && idx > 0) { idx--; showStep(); } };
+  $("#reset").onclick = $("#done-replay").onclick = () => { if (active) { idx = 0; showStep(); } };
+  $("#back-hub").onclick = $("#done-hub").onclick = showHub;
+  $("#view").onclick = () => {
+    focusView = !focusView;
+    $("#view").textContent = focusView ? "看全景" : "聚焦热点";
+    layout();
+  };
+  narrow.onchange = () => {
+    focusView = narrow.matches;
+    $("#view").textContent = focusView ? "看全景" : "聚焦热点";
+    layout();
+  };
+
+  window.onkeydown = (e) => {
+    if (e.repeat) return;
+    if (e.key === "Escape") {
+      if (active) showHub();
+      else exitApp();
+      return;
+    }
+    if (!active) return;
+    if (e.key === "ArrowLeft") $("#prev").click();
+    if (e.key === "ArrowRight") hit.click();
+    if ((e.key === "Enter" || e.key === " ") && e.target.tagName !== "BUTTON") {
+      e.preventDefault();
+      hit.click();
+    }
+    if (e.key.toLowerCase() === "r") { idx = 0; showStep(); }
+    if (e.key.toLowerCase() === "f") $("#view").click();
+  };
+  window.onresize = layout;
+})();
+</script>
+</body>
+</html>

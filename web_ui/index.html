@@ -25,6 +25,7 @@
   <button class="pill" id="pill-hand" data-call="cycle_hand_mode" title="练习手别 · 点击切换，会重新开始">双手</button>
   <button class="pill hot" id="pill-loop" data-call="clear_loop" title="A–B 循环中 · 点击清除" hidden></button>
   <div class="score" hidden><div>准确率<strong id="accuracy">—</strong></div><div>连击<strong id="combo">0</strong></div></div>
+  <button id="tours" data-icon="compass" title="玩法引导" aria-haspopup="dialog">玩法引导</button>
   <button class="ico" data-panel="stats" data-icon="stats" title="统计与成就"></button>
   <button class="ico" data-panel="settings" data-icon="settings" title="设置"></button>
 </header>
@@ -115,6 +116,9 @@
   </section>
   <section id="stats"></section>
   <button id="import" data-icon="import">导入乐谱 · MIDI / MusicXML</button>
+</dialog>
+<dialog id="tour-dialog" aria-label="玩法引导">
+  <iframe title="玩法引导"></iframe>
 </dialog>
 <div id="welcome-backdrop" hidden>
   <section id="welcome" class="glass" role="dialog" aria-modal="true" aria-labelledby="welcome-title">

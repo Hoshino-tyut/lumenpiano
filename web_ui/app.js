@@ -2,6 +2,7 @@
 const $ = s => document.querySelector(s);
 const all = s => document.querySelectorAll(s);
 const paths = {
+  compass:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M16.5 7.5l-3 6-6 3 3-6z',
   backing:'M4 4v5m0 4v7m8-16v10m0 4v2m8-16v2m0 4v10M1 9h6v4H1zM9 14h6v4H9zM17 6h6v4h-6z',
   library:'M4 4v16M9 4v16M14 5l5 15',
   play:'M6 4l14 8-14 8z',
@@ -35,7 +36,8 @@ for(const b of all('[data-icon]')) {
   b.insertAdjacentHTML('afterbegin',icon(b.dataset.icon));
   if(b.title) b.setAttribute('aria-label',b.title);
 }
-const panel=$('dialog'), keycaps={}, centers={}, sources=new Map();
+const tour=$('#tour-dialog');
+const panel=$('dialog.glass'), keycaps={}, centers={}, sources=new Map();
 const blackKeys=new Map();
 let state, api, queue=Promise.resolve(), messageTimer, beatTimer, beatIndex=0;
 let autoPlaying=false, autoTimer=null, autoHeld=[];
@@ -102,7 +104,7 @@ function startDrums() {
   clearInterval(drumTimer);
   drumIndex=0;
   if(!drumStyle) return;
-  const hit=()=>api.trigger_drum_step(drumStyle,drumIndex++).catch(err=>notify(err.message));
+  const hit=()=>!tour.open && api.trigger_drum_step(drumStyle,drumIndex++).catch(err=>notify(err.message));
   hit();
   drumTimer=setInterval(hit,30000/state.bpm/state.speed);
 }
@@ -124,7 +126,7 @@ $('#arp').onclick=()=>{
 // MidiInputListener reads the port in the background. Allow at most one
 // pending poll so an idle WebView never builds a backlog of input calls.
 setInterval(async()=>{
-  const paused=panel.open || document.hidden || autoPlaying;
+  const paused=tour.open || panel.open || document.hidden || autoPlaying;
   if(polling || !(state?.midi_in || (!paused && state?.ticking))) return;
   polling=true;
   await call('tick',paused);
@@ -204,7 +206,7 @@ function render(data) {
   if(!old || old.metronome!==s.metronome || tempoChanged) {
     clearInterval(beatTimer);
     beatIndex=0;
-    if(s.metronome) beatTimer=setInterval(()=>api.beat(beatIndex++%4===0),60000/s.bpm/s.speed);
+    if(s.metronome) beatTimer=setInterval(()=>!tour.open && api.beat(beatIndex++%4===0),60000/s.bpm/s.speed);
   }
 }
 function stopAutoplay() {
@@ -354,6 +356,7 @@ function typing(target) {
 }
 const welcomeBackdrop=$('#welcome-backdrop');
 window.onkeydown=e=>{
+  if(tour.open) return;
   if(e.code==='Escape'&&!welcomeBackdrop.hidden){closeWelcome();return}
   if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.open || !welcomeBackdrop.hidden) return;
   if(e.code==='F11'){e.preventDefault();api.fullscreen()}
@@ -643,5 +646,23 @@ $('#welcome-next').onclick=()=>{
 welcomeBackdrop.onclick=e=>{ if(e.target===welcomeBackdrop) closeWelcome(); };
 $('#open-welcome').onclick=()=>openWelcome(0);
 try {
-  if(!localStorage.getItem(WELCOME_KEY)) setTimeout(()=>openWelcome(0),450);
+  if(!localStorage.getItem(WELCOME_KEY)) setTimeout(()=>{if(!tour.open) openWelcome(0)},450);
 } catch {}
+
+const tourFrame=tour.querySelector('iframe');
+$('#tours').onclick=()=>{
+  closeMenu();
+  stopAutoplay();
+  releaseAll();
+  if(api) call('pause_timing');
+  tour.showModal();
+  tourFrame.src='guides/index.html';
+  tourFrame.focus();
+};
+window.addEventListener('message',event=>{
+  if(event.source===tourFrame.contentWindow && event.data==='close-preview') tour.close();
+});
+tour.onclose=()=>{
+  tourFrame.removeAttribute('src');
+  $('#tours').focus();
+};

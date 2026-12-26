@@ -359,3 +359,15 @@ textarea {resize:vertical;margin:12px 0 6px;padding:10px;font:14px/1.6 Consolas,
 #welcome-prev:hover {background:var(--hover);color:var(--ink)}
 #welcome-next {background:#e8f4ff;color:#061425;font-weight:600}
 #welcome-next:hover {background:#ffffff}
+
+#tours {color:#b9ebff;background:#5dcaff10;border:1px solid #85dfff33;border-radius:18px}
+#tours:hover {background:#5dcaff24}
+@media(max-width:1050px) {
+  #tours {font-size:0;gap:0;width:32px}
+}
+#tour-dialog,#tour-dialog iframe {
+  margin:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;
+  border:none;background:transparent;overflow:hidden
+}
+#tour-dialog iframe {display:block}
+#tour-dialog::backdrop {opacity:1;background:#020c1b88;backdrop-filter:blur(9px)}
