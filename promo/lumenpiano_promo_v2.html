@@ -38,28 +38,32 @@ output{font:500 1cqw Arial;color:#5f6368;font-variant-numeric:tabular-nums;white
 #aside,#twist,#end{position:absolute;pointer-events:none}
 #aside,.talk,#pool{display:flex;align-items:center;gap:.82cqw}
 #aside,.say,#panel{background:white;box-shadow:0 .55cqw 1.65cqw #303c5415,0 .12cqw .35cqw #303c540b;border:1px solid #e5e9f0}
-#aside{right:15%;top:61%;padding:.42cqw 1.55cqw .42cqw .48cqw;font-size:1.65cqw;font-weight:600;color:#174ea6;border-radius:4cqw;transform-origin:90% 0}
-#aside.whisper{right:34%;top:7%;color:#3c4043;border-bottom-left-radius:.6cqw}
-#aside img,.talk img{width:3.7cqw;aspect-ratio:1;border-radius:50%;object-fit:cover}
+#aside{left:50%;top:69%;translate:-50% 0;white-space:nowrap;gap:1.3cqw;padding:.55cqw 2.25cqw .55cqw .55cqw;font-size:2.48cqw;font-weight:600;color:#174ea6;border-radius:5cqw;transform-origin:center top}
+#aside.whisper{color:#303134;border-bottom-left-radius:.6cqw}
+#aside img,.talk img{width:7.6cqw;aspect-ratio:1;border-radius:50%;object-fit:cover}
+#aside img{box-shadow:0 .15cqw .6cqw #20212424}
 #twist,#end{inset:0;overflow:hidden}
 .talk{position:absolute;left:5%;font-size:1.82cqw;white-space:nowrap;transform-origin:left bottom}
 .talk img{width:5.2cqw;box-shadow:0 .25cqw .8cqw #20212422}
 .say,.user{padding:1.22cqw 1.52cqw;border-radius:2.2cqw;border-bottom-left-radius:.45cqw}
 .user{left:auto;right:50%;background:#dfeaff;color:#102a52;transform-origin:right bottom;border-radius:2.2cqw 2.2cqw .45cqw 2.2cqw}
-#praise{top:17%}#proud{top:31%}#shock{top:54%;font-weight:bold}#escape{top:70%}
-#pool{position:absolute;left:57%;top:16%;background:#d3e3fd;color:#0842a0;font-size:1.64cqw;font-weight:bold;padding:.85cqw 1.45cqw;border-radius:1.5cqw}
+#praise{top:17%}#proud{top:31%}#shock{top:49%;font:bold 2.05cqw/1.45 Arial,"Microsoft YaHei",sans-serif}#escape{top:70%}
+#pool{position:absolute;left:55%;top:15%;background:#d3e3fd;color:#0842a0;font-size:1.64cqw;font-weight:bold;padding:.85cqw 1.45cqw;border-radius:1.5cqw}
 #pointer{position:absolute;width:2.4cqw;height:3cqw;filter:drop-shadow(0 .2cqw .2cqw #20212440);transform-origin:0 0}
-#panel{position:absolute;left:57%;width:37%;top:25%;border-radius:2.1cqw;padding:1.7cqw 2.1cqw 2.2cqw;transform-origin:10% 0;font-size:1.42cqw;color:#5f6368}
+#panel{position:absolute;left:55%;width:40%;top:25%;border-radius:2.1cqw;padding:1.7cqw 2.1cqw 2.2cqw;transform-origin:10% 0;font-size:1.42cqw;color:#5f6368}
 #panel strong{font-size:1.85cqw;color:#202124}
-.row{margin-top:1.48cqw;font-weight:600;color:#303134;font-size:1.55cqw}
+.row{margin-top:1.48cqw;font-weight:600;color:#303134;font-size:1.82cqw}
 .row b{float:right;font-variant-numeric:tabular-nums;color:var(--tone)}
 .track{background:#edf0f4;border-radius:1cqw;margin-top:.56cqw}
-.track div{transform-origin:left;height:.66cqw;border-radius:inherit;background:var(--tone)}
-#end{display:grid;place-content:center;justify-items:center;font-size:2.15cqw;gap:1.45cqw;color:#5f6368}
+.track div{transform-origin:left;height:.84cqw;border-radius:inherit;background:var(--tone)}
+#release{position:absolute;inset:0 0 20%;display:grid;place-content:center;justify-items:center;font-size:2.15cqw;gap:1.45cqw;color:#5f6368}
 #end strong{font-size:5cqw;letter-spacing:-.18cqw;color:#202124}
 #end a{pointer-events:auto;color:#0b57d0;background:#e1ecff;border-radius:4cqw;padding:1cqw 2cqw;text-decoration:none;margin-top:1.3cqw;font-weight:bold}
 #end a:hover{text-decoration:underline}
-#end small{font-size:1.8cqw;color:#303134}
+#return{position:absolute;bottom:0;width:100%;display:flex;align-items:flex-end;justify-content:center;gap:1.15cqw}
+#peek{width:13cqw;aspect-ratio:1;object-fit:cover;border-radius:50%;border:.32cqw solid white;box-shadow:0 .3cqw 1.5cqw #20212429}
+#end #star{margin:0 0 3.3cqw;background:#0b57d0;color:white;font-size:2.06cqw;padding:1.35cqw 2cqw;box-shadow:0 .35cqw .9cqw #174ea62b;transform-origin:left center;white-space:nowrap}
+#star span{color:#ffe082}
 #end i{width:.9cqw;height:.9cqw;border-radius:50%;background:#4285f4;box-shadow:1.55cqw 0 #ea4335,3.1cqw 0 #fbbc05,4.65cqw 0 #34a853;transform:translateX(-2.325cqw)}
 </style>
 <main><section><canvas width="1600" height="900" aria-label="拾光琴双层演奏台，点击开始有声播放，按字母键可合奏"></canvas>
@@ -91,14 +95,19 @@ output{font:500 1cqw Arial;color:#5f6368;font-variant-numeric:tabular-nums;white
  <div id="pool"><svg viewBox="0 0 24 24"><path d="M3 20V10h4v10zm7 0V4h4v16zm7 0V7h4v13z"/></svg>额度池</div>
  <div id="panel"><strong>额度池</strong>　剩余额度</div>
  <svg id="pointer" viewBox="0 0 32 40"><path d="M2 2L29 23L17 24L11 36Z" stroke="white" stroke-width="3" stroke-linejoin="round" fill="#202124"/></svg>
- <div id="shock" class="talk user">等等……我其他模型的额度怎么快干完了？！</div>
- <div id="escape" class="talk"><img src="gemini_catgirl_avatar.jpg" alt=""><span class="say">溜了喵！💨</span></div>
+ <div id="shock" class="talk user">好家伙，你这不纯纯包工头吗？！<br>全给别人干完了！</div>
+ <div id="escape" class="talk"><img src="gemini_catgirl_avatar.jpg" alt=""><span class="say">先跑路了喵！！💨</span></div>
 </div>
 <div id="end" hidden>
- <i></i><strong>拾光琴 · LumenPiano</strong>
- <span>39MB 便携版 · MIT 开源免费</span>
- <a href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener" aria-label="GitHub 项目">github.com/Hoshino-tyut/lumenpiano</a>
- <small><span style="color:#e99b00">★</span> 欢迎来 GitHub 点颗 Star（顺便救救作者的额度）</small>
+ <div id="release">
+  <i></i><strong>拾光琴 · LumenPiano</strong>
+  <span>39MB 便携版 · MIT 开源免费</span>
+  <a href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener" aria-label="GitHub 项目">github.com/Hoshino-tyut/lumenpiano</a>
+ </div>
+ <div id="return">
+  <img id="peek" src="gemini_catgirl_avatar.jpg" alt="Gemini 猫娘">
+  <a id="star" href="https://github.com/Hoshino-tyut/lumenpiano" target="_blank" rel="noopener"><span>★</span> 欢迎来 GitHub 点颗 Star（顺便救救作者的额度）</a>
+ </div>
 </div>
 <nav><button id="start"></button><button id="again" title="重播"></button><button id="sound"></button><button id="full" title="全屏 F11"></button><output aria-live="off"></output></nav><input type="range" min="0" step=".01" value="0" aria-label="进度"></section></main>
 <script>
@@ -118,24 +127,27 @@ const unit=.4, phraseBeat=.625, timbreBeat=.5, rgbBeat=.375;
 const showAt=8*phraseBeat, bar=4*timbreBeat, pasteAt=showAt+6*bar;
 const launch=pasteAt+bar, hardware=launch+8*phraseBeat, rgbBar=4*rgbBeat;
 const resolve=hardware+4*rgbBar, cadence=resolve+8*phraseBeat;
-const coldOpen=4.2, whisperHold=.85, intro=6+whisperHold, stageStart=coldOpen+intro;
+const coldOpen=4.2, whisperHold=1.35, intro=6+whisperHold, stageStart=coldOpen+intro;
 // Beat positions stay in performance seconds. Only the transport includes intermissions.
+const asidePop=.08, chapterHold=1.4, chapterExit=.2;
 const commands=[
- {beat:showAt,tag:'已甩给 Codex 喵',length:2.65,text:'不止钢琴，加上 6 种乐器音色。'},
- {beat:pasteAt,tag:'已甩给 Grok & Codex 喵',length:2.65,text:'粘贴简谱或 MP3，立刻能弹。'},
- {beat:hardware,tag:'已甩给 Copilot & MiniMax 喵',length:2.9,text:'让实体键盘同步亮灯，并支持 AI 自适配。'}
+ {beat:showAt,tag:'已甩给 Codex 喵',send:2.05,text:'不止钢琴，加上 6 种乐器音色。'},
+ {beat:pasteAt,tag:'已甩给 Grok & Codex 喵',send:2.05,text:'粘贴简谱或 MP3，立刻能弹。'},
+ {beat:hardware,tag:'已甩给 Copilot & MiniMax 喵',send:2.3,text:'让实体键盘同步亮灯，并支持 AI 自适配。'}
 ];
 let breaks=0;
 for(const cue of commands){
  cue.start=+(stageStart+cue.beat+breaks).toFixed(3);
+ cue.length=+(cue.send+asidePop+chapterHold+chapterExit).toFixed(3);
  cue.end=+(cue.start+cue.length).toFixed(3);
- cue.send=cue.length-.6;
  cue.clicks=[...cue.text].map((_,j)=>.46+(cue.send-.68)*j/(cue.text.length-1));
  breaks+=cue.length
 }
-const twistAt=stageStart+cadence+2+breaks, fadeAt=cadence+2-unit;
-const cardAt=twistAt+6.5, duration=cardAt+4.5;
-const gag={praise:0,proud:1.22,pool:2.04,click:2.66,shock:4.12,escape:5.42};
+const twistAt=+(stageStart+cadence+2+breaks).toFixed(3), fadeAt=cadence+2-unit;
+// Cursor travel overlaps the proud reply. Only the zip follows the last hold.
+const gag={praise:0,proud:2,pool:3,click:3.8,shock:7,escape:9.2,zip:10.1,exit:10.42};
+const whiteAt=+(twistAt+gag.exit).toFixed(3), cardAt=+(whiteAt+.35).toFixed(3);
+const duration=+(cardAt+4.5).toFixed(3);
 function transportTime(beat){
  return stageStart+beat+commands.reduce((sum,q)=>sum+(beat>=q.beat?q.length:0),0)
 }
@@ -143,7 +155,7 @@ function performanceAt(time){
  let t=time-stageStart;
  for(const cue of commands){
   if(time<cue.start)break;
-  if(time<cue.end)return {t:cue.beat-.0001,cue,age:time-cue.start};
+  if(time<cue.end)return {t:cue.beat-.0001,cue,age:+(time-cue.start).toFixed(6)};
   t-=cue.length
  }
  return {t:Math.round(t*1e6)/1e6}
@@ -210,6 +222,7 @@ const score=[
  {t:twistAt+gag.click,kind:'switch',j:1},
  {t:twistAt+gag.click+.54,kind:'send',hz:740},{t:twistAt+gag.click+.71,kind:'send',hz:494},
  {t:twistAt+gag.shock,kind:'pop'},{t:twistAt+gag.escape,kind:'send',hz:1230},
+ {t:twistAt+gag.zip,kind:'zip'},{t:cardAt,kind:'chord'},
  {t:askAt,kind:'pop'},{t:replyAt,kind:'bell',hz:880},{t:replyAt+.155,kind:'bell',hz:1318.51},
  ...[...strikes,...run].map(e=>({...e,t:e.t+coldOpen})),
  ...events.map(e=>({...e,t:transportTime(e.t)}))
@@ -218,10 +231,25 @@ for(const cue of commands){
  cue.clicks.forEach((dt,j)=>score.push({t:cue.start+dt,kind:'switch',j,send:false}));
  const t=cue.start+cue.send;
  score.push({t,kind:'switch',j:typing.length,send:true},
-  {t,kind:'send',hz:1046.5},{t:t+.065,kind:'send',hz:1568})
+  {t,kind:'whoosh'},{t:t+.055,kind:'send',hz:1046.5},{t:t+.12,kind:'send',hz:1568})
 }
 score.sort((a,b)=>a.t-b.t);
 function chatSound({kind,hz},at){
+ if(kind==='whoosh'||kind==='zip'){
+  const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),gain=ac.createGain();
+  src.buffer=impulse;
+  filter.type='bandpass';filter.frequency.setValueAtTime(480,at);
+  filter.frequency.exponentialRampToValueAtTime(4600,at+.14);
+  gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(.19,at+.045);
+  gain.gain.exponentialRampToValueAtTime(.0001,at+.18);
+  src.connect(filter).connect(gain);
+  if(kind==='zip'){
+   const pan=ac.createStereoPanner();
+   pan.pan.setValueAtTime(-.6,at);pan.pan.linearRampToValueAtTime(1,at+.18);
+   gain.connect(pan).connect(bus)
+  }else gain.connect(bus);
+  src.start(at,0,.18);return
+ }
  const pop=kind==='pop';
  function ring(f,level,decay){
   const osc=ac.createOscillator(),gain=ac.createGain();
@@ -231,6 +259,13 @@ function chatSound({kind,hz},at){
   gain.gain.linearRampToValueAtTime(level,at+.004);
   gain.gain.exponentialRampToValueAtTime(.00001,at+decay);
   osc.connect(gain).connect(bus);osc.start(at);osc.stop(at+decay+.01)
+ }
+ if(kind==='chord'){
+  // D6/9 through the effects bus, independent of the piano fade.
+  for(const f of [293.66,440,554.37,659.26,987.77]){
+   ring(f,.055,1.65);ring(f*2,.012,.52)
+  }
+  return
  }
  if(kind==='send'){ring(hz,.083,.26);ring(hz*2,.021,.14);return}
  if(pop)return ring(425,.15,.16);
@@ -290,7 +325,7 @@ function resetBus(t){
 }
 function voice(event,at){
  const {k,d,v,i,kind}=event;
- if(kind==='pop'||kind==='bell'||kind==='send')return chatSound(event,at);
+ if(['whoosh','zip','chord','pop','bell','send'].includes(kind))return chatSound(event,at);
  if(kind==='switch')return switchSound(event,at);
  const f=440*2**((k.m-69)/12),p=ac.createStereoPanner();
  p.pan.value=(k.x-800)/2100;p.connect(music);
@@ -714,8 +749,8 @@ function smooth(t,a,b){
  const u=clamp((t-a)/(b-a));return u*u*(3-2*u)
 }
 const promptLayer=$('#prompt'),composer=$('#composer'),typed=$('#typed'),send=$('#send');
-function syncCommand(age,{text,clicks,send:at}){
- const enter=smooth(age,.27,.49),exit=smooth(age,at+.39,at+.59);
+function syncCommand(age,{text,clicks,send:at,length}){
+ const enter=smooth(age,.27,.49),exit=smooth(age,length-chapterExit,length);
  const press=smooth(age,at-.08,at)*(1-smooth(age,at,at+.14));
  promptLayer.hidden=age<.27||exit===1;
  promptLayer.style.opacity=enter*(1-exit);
@@ -744,14 +779,15 @@ function syncChat(time){
 }
 function syncPrompt(t,{cue,age}){
  if(cue)return syncCommand(age,cue);
- promptLayer.hidden=t<0||t>=2.64;
+ const departure=t-whisperHold;
+ promptLayer.hidden=t<0||departure>=2.64;
  if(promptLayer.hidden)return;
  const enter=smooth(t,0,.24);
  promptLayer.style.opacity=enter;
  promptLayer.style.transform='translateY('+(1.6*(1-enter))+'cqw)';
  send.style.boxShadow='';
- const exit=smooth(t,2.2,2.64),press=smooth(t,1.93,2)*(1-smooth(t,2,2.16));
- $('#brand').style.opacity=1-smooth(t,2.16,2.4);
+ const exit=smooth(departure,2.2,2.64),press=smooth(t,1.93,2)*(1-smooth(t,2,2.16));
+ $('#brand').style.opacity=1-smooth(departure,2.16,2.4);
  composer.style.opacity=1-exit;
  composer.style.transform='translate('+(-55*exit)+'%,'+(-12*exit)+'%) scale('+(1-.8*exit)+')';
  const value=promptText.slice(0,typing.filter(at=>at<=t).length);
@@ -814,9 +850,9 @@ function treeScene(t){
    label(task,181,1,18,dim,400,'right');c.restore()
   })
  });
- opacity(smooth(t,2.32,2.6)*(1-smooth(t,5.32,5.66)),()=>{
+ opacity(smooth(t,2.2,2.34)*(1-smooth(t,5.6,5.94)),()=>{
   pill(68,vy,228,68,card,rim);label('Gemini',182,vy,29,ink,600);
-  pill(76,vy+72,212,48,'#fff4dc','#ffe1a1');label('☕ 摸鱼监工中',182,vy+73,21,amber,600)
+  pill(32,vy+86,300,72,'#fef0c3','#f9ab00');label('☕ 摸鱼监工中',182,vy+87,32,'#713600',700)
  });
  opacity(smooth(t,4.52,4.86)*(1-smooth(t,5.35,5.7)),()=>{
   pill(854,730,246,54,'#e6f4ea','#a8dab5');label('✓ 332 tests OK',977,731,24,'#137333',600)
@@ -840,7 +876,8 @@ const quotaRows=[['Gemini (猫娘)',96,'#188038'],['Codex (GPT)',4,'#c5221f'],['
  row.className='row';row.style.setProperty('--tone',tone);
  row.innerHTML='<b></b>'+name+'<div class="track"><div></div></div>';
  panel.append(row);
- return {target,number:row.firstChild,bar:row.lastChild.firstChild}
+ row.firstChild.textContent=target+'%';
+ return {target,bar:row.lastChild.firstChild}
 });
 function popIn(el,t,extra=''){
  const u=clamp(t/.31),spring=1+(u-1)**2*(3.1*u-1);
@@ -848,24 +885,32 @@ function popIn(el,t,extra=''){
  el.style.transform=extra+' translateY('+(1-spring)+'cqw) scale('+(.78+.22*spring)+')'
 }
 function syncAside(t,{cue,age}){
- const dt=cue?age-cue.send:t-2.04,span=cue ? .6 : 1.72;
- aside.hidden=dt<0||dt>=span;
+ const dt=cue?age-cue.send:t-2.04;
+ const exit=cue?age-(cue.length-chapterExit):t-(2.2+whisperHold);
+ aside.hidden=dt<0||exit>=.16;
  if(aside.hidden)return;
- const line=cue?cue.tag:'（小声）兄弟们，来活了喵… 🐾';
+ const line=cue?'→ '+cue.tag+' 🐾':'（小声）兄弟们，来活了喵… 🐾';
  if(aside.lastChild.textContent!==line)aside.lastChild.textContent=line;
  aside.classList.toggle('whisper',!cue);
- // Follow the disappearing composer, then clear the space for the branches.
- const lift=cue?0:13*(1-smooth(dt,.46,1.02));
- popIn(aside,dt*1.6,'translateY('+lift+'cqw)');
- aside.style.opacity=clamp(dt/.055)*(1-smooth(dt,span-.1,span))
+ popIn(aside,dt);
+ aside.style.opacity=clamp(dt/(cue?asidePop:.16))*(1-smooth(exit,0,.16))
 }
 function syncEnding(time){
- const t=time-twistAt;
- twist.hidden=t<0||time>=cardAt;
+ const t=+(time-twistAt).toFixed(6);
+ twist.hidden=t<0||time>=whiteAt;
  endCard.hidden=time<cardAt;
- if(!endCard.hidden)endCard.style.opacity=smooth(time,cardAt,cardAt+.25);
+ if(time>=whiteAt&&time<cardAt+.24){
+  opacity(1-smooth(time,cardAt,cardAt+.24),()=>rect(0,0,1600,900,'#fff'))
+ }
+ if(!endCard.hidden){
+  const age=time-cardAt;
+  popIn($('#release'),age*.68);
+  const u=clamp((age-.14)/.52),rise=1+(u-1)**2*(3.8*u-1);
+  $('#peek').style.transform='translateY('+(115-91*rise)+'%) rotate('+(-13*rise)+'deg)';
+  popIn($('#star'),(age-.31)*.74)
+ }
  if(twist.hidden)return;
- twist.style.opacity=1-smooth(t,6.22,6.5);
+ twist.style.opacity=1-smooth(t,gag.zip+.14,gag.exit);
  for(const id of ['praise','proud','pool','shock'])popIn($('#'+id),t-gag[id]);
  const click=t-gag.click,travel=smooth(click,-.55,0),press=1-clamp(Math.abs(click)/.11);
  pointer.style.left=(77-13*travel)+'%';
@@ -874,14 +919,13 @@ function syncEnding(time){
  pointer.style.transform='scale('+(1-.2*press)+')';
  if(press)$('#pool').style.transform='scale('+(1-.09*press)+')';
  popIn(panel,click);
- quotaRows.forEach(({target,number,bar},j)=>{
-  const value=mix(100,target,smooth(click,.14+j*.05,.81+j*.05));
-  const str=Math.round(value)+'%';
-  if(number.textContent!==str)number.textContent=str;
-  bar.style.transform="scaleX("+(value/100)+")"
+ // Keep the percentages readable while the meters drop into place.
+ quotaRows.forEach(({target,bar},j)=>{
+  const value=mix(100,target,smooth(click,.04+j*.025,.28+j*.025));
+  bar.style.transform='scaleX('+value/100+')'
  });
- const dash=clamp((t-5.91)/.47);
- popIn($('#escape'),t-gag.escape,'translateX('+(104*dash*dash-1.4*smooth(t,5.78,5.91))+'cqw) rotate('+(-6*dash)+'deg)')
+ const dash=clamp((t-gag.zip)/(gag.exit-gag.zip));
+ popIn($('#escape'),t-gag.escape,'translateX('+(104*dash*dash-1.4*smooth(t,gag.zip-.13,gag.zip))+'cqw) rotate('+(-6*dash)+'deg)')
 }
 function render(time){
  displayTime=time;syncChat(time);
@@ -919,7 +963,8 @@ function render(time){
  opacity(1-amount,()=>c.drawImage(studio,0,0))
 }
 function clockText(t){
- return '0:'+t.toFixed(1).padStart(4,'0')
+ const tenths=Math.round(t*10);
+ return Math.floor(tenths/600)+':'+((tenths%600)/10).toFixed(1).padStart(4,'0')
 }
 // Expand out of the release node. All ocean drawing, including additive light,
 // stays inside this clip, independent of the physical keyboard's camera.
