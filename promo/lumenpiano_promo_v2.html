@@ -255,28 +255,87 @@ function sea(t,tint){
  })
 }
 function drop(e,t,energy){
- const dt=e.t-t,k=e.k,x=k.x,y=409-dt*305,h=Math.min(145,e.d*305),col=k.c===gold?'#ffab54':'#31caff',w=k.b?19:29;
- if(y+h<0||y-h>420)return;
- c.globalAlpha=energy*clamp((y-155)/180);
- glow(x,y-15,58,94,col,.28);
- rect(x-w/2,y-h,w,h,grad(y-h,h,col+'0c',col+'91',col),w/2);
- rect(x-w/2+2,y-h+6,2,h-14,col,2);
- glow(x,y-10,19,20,col,.78);rect(x-4,y-16,8,12,'#e8ffff',4);
- c.globalAlpha=1
+ const dt=e.t-t,k=e.k,x=k.x,y=404-dt*285;
+ if(y<-90||y>422)return;
+ const fade=energy*clamp((y+40)/140);
+ const isGold=k.c===gold;
+ const mistCol=isGold?'#c45a0c':'#006cff';
+ const foamCol=isGold?'#ff9e42':'#00e9ff';
+ const coreCol=isGold?'#fff0d6':'#b9ffff';
+ const phase=x*.023+e.t*3.7;
+ const settleLock=clamp(dt/.22);
+ const sway=sin(t*2.1+phase)*7.5*settleLock;
+ const nx=x+sway;
+ const s=(k.b?13.5:18.5)*(0.88+0.18*(1-settleLock));
+ const wakeLen=clamp(2.6+e.d*2.4,2.6,4.8);
+ // Organic translucent bioluminescent algae wisp (matching real web_ui/ocean.js).
+ glow(nx,y-s*.8,3.1*s,4.5*s,mistCol,fade*.62);
+ glow(nx,y,2.15*s,2.45*s,foamCol,fade*.82);
+ glow(nx,y,1.02*s,1.12*s,coreCol,fade*.86);
+ // 12-segment turbulent wispy algae wake curling organically behind the falling note.
+ for(let n=1;n<=12;n++){
+  const f=n/12;
+  const wx=nx+sin(t*2.8+phase-n*.48)*s*f*.68;
+  const wy=y-s*(.42+f*wakeLen);
+  glow(wx,wy,s*(1.08-f*.7),s*(1.28-f*.52),n%3===0?mistCol:foamCol,fade*(1-f)**1.45*.34);
+ }
+ // Fine bioluminescent dinoflagellate sparks shedding off the wake.
+ for(let m=0;m<5;m++){
+  const seed=e.t*37+k.m*13+m*7.1;
+  const pf=(t*1.4+rnd(seed))%1;
+  const px=nx+(rnd(seed+1)-.5)*s*1.6+sin(t*3.2+seed)*6*pf;
+  const py=y-s*.3-pf*s*3.4;
+  glow(px,py,3.2*(1-pf)+1,3.8*(1-pf)+1,coreCol,fade*(1-pf)*.72);
+ }
+ // Soft waterline anticipation bloom right before impact.
+ if(dt>=0&&dt<.26){
+  const near=1-dt/.26;
+  glow(x,407,105*near+30,32*near+8,foamCol,fade*near*.65);
+  glow(x,407,42*near+12,8*near+3,coreCol,fade*near*.7);
+ }
+ // Crisp floating key label with dark-water halo near the surface.
+ if(y>150&&dt>-.05){
+  c.save();
+  c.globalCompositeOperation='source-over';
+  c.globalAlpha=fade*clamp((y-150)/110);
+  c.shadowColor='rgba(1,14,32,0.92)';
+  c.shadowBlur=10;
+  label(k.l,nx,y,k.b?13:16,'#eefbff',600);
+  c.restore();
+ }
 }
 function splash(k,s,v,strength){
- const x=k.x,col=k.c===blue?'#39caff':gold,fade=(1-easeOutQuart(s))*v;
- glow(x,407,173,85,col,fade);glow(x,406,70,166,col,fade*.67);
- for(let j=0;j<2;j++){
- const r=(s+.06)* mix(263,780,strength)*(1-j*.28);
- c.beginPath();c.ellipse(x,402-j*4,r,r*.105,0,0,tau);c.globalAlpha=clamp(fade);c.strokeStyle=col;c.lineWidth=2;c.stroke()
+ const x=k.x,isGold=k.c===gold;
+ const mistCol=isGold?'#c45a0c':'#006cff';
+ const foamCol=isGold?'#ff9e42':'#00e9ff';
+ const coreCol=isGold?'#fff0d6':'#b9ffff';
+ const fade=(1-s)**1.6*v;
+ // Liquid surface impulse glow (matching ocean.js surface waves).
+ glow(x,407,130+340*s*mix(.7,1.25,strength),72,foamCol,fade*.82);
+ glow(x,378,155,215,mistCol,fade*.62);
+ glow(x,407,85,15,coreCol,fade*.78);
+ // Billowing rising bioluminescent algae clouds (plume).
+ for(let i=0;i<10;i++){
+  const p=i+k.m*29;
+  const phase=rnd(p)*tau;
+  const rise=(48+rnd(p+17)*215)*s*(1-s*.28);
+  const drift=(rnd(p+31)-.5)*76*s+sin(rise*.034+phase+s*7)*20*s;
+  const r=(22+rnd(p+43)*34)*(.65+s*.85);
+  const px=x+drift,py=406-rise;
+  glow(px,py,r,r*1.42,mistCol,fade*.34);
+  glow(px,py,r*.56,r*1.12,foamCol,fade*.24);
  }
- for(let i=0;i<32;i++){
- const p=i+k.m*51,dx=(rnd(p)-.5)*s*367,dy=(70+rnd(p+62)*539)*s-522*s*s;
- if(dy<0)continue;
- c.globalAlpha=clamp(fade*1.7);glow(x+dx,405-dy,9,11,col,.7);rect(x+dx,405-dy,2.6,2+i%5,i%3?col:white,2)
+ // Shimmering micro-dinoflagellate light dust rising with turbulent curl.
+ for(let i=0;i<36;i++){
+  const p=i+k.m*51;
+  const phase=rnd(p+9)*tau;
+  const speed=85+rnd(p+62)**1.4*310;
+  const dy=speed*s*(1-s*.36);
+  const dx=(rnd(p)-.5)*110*s+sin(dy*.04+phase+s*8)*24*s;
+  const r=1.1+rnd(p+88)**2.4*2.8;
+  glow(x+dx,405-dy,r*3,r*3,foamCol,fade*.46);
+  glow(x+dx,405-dy,r,r*1.35,coreCol,fade*.92);
  }
- c.globalAlpha=1
 }
 let manual=[],displayTime=0;
 // One lens track. The near keyboard travels further as the camera approaches.
