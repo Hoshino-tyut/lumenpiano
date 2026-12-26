@@ -178,6 +178,10 @@ function render(data) {
   $('#light-backend').textContent=backendLabel;
   $('#connection').textContent=lampStatus;
   $('#autoplay').disabled=!s.total;
+  $('#free-play').classList.toggle('on',!s.total);
+  $('#free-play').setAttribute('aria-pressed',!s.total);
+  $('#library-free-play').classList.toggle('active',!s.total);
+  $('#library-free-play span').textContent=s.total?'无需乐谱':'演奏中';
   for(const b of all('[role=switch]')) b.setAttribute('aria-checked',s[b.dataset.call.slice(7)]);
   if(s.warning && s.warning!==old?.warning) notify(s.warning);
   const tempoChanged=old && old.bpm*old.speed!==s.bpm*s.speed;
@@ -398,6 +402,38 @@ for(const tab of all('[role=tab]')) {
     showTab(next.dataset.tab);
   };
 }
+async function enterFreePlay() {
+  stopAutoplay();
+  releaseAll();
+  if((await call('enter_free_play'))?.song_id && panel.open) panel.close();
+}
+$('#free-play').onclick=enterFreePlay;
+$('#library-free-play').onclick=enterFreePlay;
+$('#adapt-keyboard').onclick=async e=>{
+  const button=e.currentTarget;
+  const preview=$('#adapt-preview'), field=$('#adapt-prompt');
+  button.disabled=true;
+  try {
+    const {prompt,device_count}=await api.get_keyboard_adapt_prompt();
+    field.value=prompt;
+    preview.hidden=false;
+    const count='检测到 '+device_count+' 个 USB HID 设备';
+    try {
+      await navigator.clipboard.writeText(prompt);
+      notify(count+' · 提示词已复制');
+    } catch {
+      preview.open=true;
+      field.focus();
+      field.select();
+      field.scrollIntoView({block:'nearest'});
+      notify(count+' · 已选中提示词，请按 Ctrl+C 复制');
+    }
+  } catch {
+    notify('生成提示词失败，请重试');
+  } finally {
+    button.disabled=false;
+  }
+};
 $('#song-search').oninput=library;
 function library() {
   const el=$('#song-list');
@@ -405,7 +441,7 @@ function library() {
   let found=0;
   el.replaceChildren();
   for(const level of ['示范','导入','入门','进阶','经典','内置']) {
-    const songs=state.songs.filter(x=>x.level===level&&
+    const songs=state.songs.filter(x=>x.id!=='builtin-自由演奏'&&x.level===level&&
       (x.title.toLowerCase().includes(query)||x.level.includes(query)));
     if(!songs.length) continue;
     add(el,'h3',level);

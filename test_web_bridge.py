@@ -32,6 +32,30 @@ class WebBridgeTests(unittest.TestCase):
         self.assertEqual(state["light_backend_label"], "T88 有线")
         self.assertEqual(len(self.bridge.get_stats()["achievements"]), 6)
 
+    def test_enter_free_play(self):
+        b = self.bridge
+        b.set_loop_a()
+        b.key_down("A")
+        state = b.enter_free_play()
+        self.assertEqual(state, b.get_state())
+        self.assertEqual((state["song_id"], state["total"], state["held"], state["loop_a"]),
+                         ("builtin-自由演奏", 0, [], None))
+        playing = b.key_down("Z")
+        self.assertEqual((playing["held"], playing["wrong"], playing["misses"]), (["Z"], "", 0))
+        b.key_up("Z")
+        self.assertGreater(b.select_song("twinkle")["total"], 0)
+
+    @patch("app_web.keyboard_adapt.detect_hid_keyboards")
+    def test_keyboard_adapt_prompt(self, detect):
+        for devices in ([], [dict(vendor_id="0x1234", product="Test RGB")]):
+            detect.return_value = devices
+            result = json.loads(json.dumps(self.bridge.get_keyboard_adapt_prompt()))
+            self.assertEqual(result["devices"], devices)
+            self.assertEqual(result["device_count"], len(devices))
+            self.assertIn("Test RGB" if devices else "未检测到", result["prompt"])
+            detect.assert_called_once_with()
+            detect.reset_mock()
+
     def test_library(self):
         for song in web.catalog.CATALOG:
             with self.subTest(song=song["id"]):

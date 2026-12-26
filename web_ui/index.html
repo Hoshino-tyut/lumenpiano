@@ -35,6 +35,7 @@
   <div id="hud">
     <div id="guide"><span id="target"></span><span id="tempo"></span></div>
     <button id="backing-toggle" aria-expanded="false" aria-controls="backing" title="伴奏台 · 展开或收起">伴奏</button>
+    <button id="free-play" aria-pressed="false">自由演奏</button>
   </div>
   <div id="backing" role="group" aria-label="伴奏台" hidden>
     <div class="group">
@@ -55,7 +56,10 @@
 <dialog class="glass" aria-labelledby="heading">
   <div class="title"><h2 id="heading"></h2><button id="close" data-icon="close" title="关闭"></button></div>
   <section id="library">
-    <div class="search" data-icon="search"><input id="song-search" type="search" placeholder="搜索曲名或分类" aria-label="搜索曲库" autocomplete="off" spellcheck="false"></div>
+    <div class="library-tools">
+      <button class="song" id="library-free-play">自由演奏<span>无需乐谱</span></button>
+      <div class="search" data-icon="search"><input id="song-search" type="search" placeholder="搜索曲名或分类" aria-label="搜索曲库" autocomplete="off" spellcheck="false"></div>
+    </div>
     <div id="song-list"></div>
     <details class="paste-score" open>
       <summary>粘贴字母谱 / 简谱</summary>
@@ -95,6 +99,12 @@
       <button data-call="toggle_lights" role="switch">实体键盘灯</button>
       <button data-call="cycle_light_backend">灯光后端<span id="light-backend"></span></button>
       <small id="connection"></small>
+      <button id="adapt-keyboard">适配我的键盘（复制 AI 提示词）</button>
+      <small>仅在本机读取 HID 设备信息，不含序列号。粘贴给 AI 前可先预览。</small>
+      <details id="adapt-preview" hidden>
+        <summary>预览或手动复制提示词</summary>
+        <textarea id="adapt-prompt" rows="6" readonly spellcheck="false" aria-label="键盘适配 AI 提示词"></textarea>
+      </details>
       <button data-call="toggle_ambient_lights" role="switch">日常常亮背光</button>
       <button data-call="toggle_fingering" role="switch">指法数字提示</button>
       <button data-call="toggle_auto_transpose" role="switch">MIDI 自动移调</button>
