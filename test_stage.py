@@ -34,6 +34,66 @@ class StageTests(unittest.TestCase):
             sleep(.004)
         self.fail("waterfall flow did not settle")
 
+    def test_bloom_cache_and_chord_lifetime(self):
+        import surfaces
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        s=p.stage
+        photo=s.images.photo(surfaces.bloom,p.palette[0],0)
+        self.assertIs(photo,s.images.photo(surfaces.bloom,p.palette[0],0))
+        self.assertIsNot(photo,s.images.photo(surfaces.bloom,p.palette[0],1))
+        p.combo=8
+        p.down("D")
+        p.paint()
+        self.assertTrue(p.canvas.find_withtag("burstD"))
+        p.down("J")
+        p.paint()
+        self.assertEqual(s.bursts["D"],s.bursts["J"])
+        self.assertTrue(p.canvas.find_withtag("burstJ"))
+        self.assertTrue(p.canvas.find_withtag("pulse"))
+        s.animate_response(s.flash+.27)
+        self.assertFalse(s.bursts)
+        self.assertFalse(p.canvas.find_withtag("response"))
+
+    def test_response_cleanup(self):
+        p=self.app
+        s=p.stage
+        p.down("S")
+        p.paint()
+        self.assertFalse(s.bursts)
+        for reset in (lambda:p.select(0),lambda:p.select(1),
+                      lambda:s.show("settings"),s.dispose):
+            s.dismiss()
+            p.select(0)
+            p.paint()
+            p.down("A")
+            p.paint()
+            self.assertTrue(p.canvas.find_withtag("response"))
+            job=s.animation
+            self.assertIsNotNone(job)
+            reset()
+            self.assertNotIn(job,self.root.tk.call("after","info"))
+            self.assertFalse(s.bursts)
+            self.assertFalse(p.canvas.find_withtag("response"))
+
+    def test_settings_switches_and_previews(self):
+        p=self.app
+        p.auto_transpose=True
+        p.stage.show("settings")
+        p.paint()
+        c=p.canvas
+        switches=c.find_withtag("switch")
+        self.assertEqual(len(switches),6)
+        self.assertIn("enabled",c.gettags(switches[2]))
+        self.assertIn("disabled",c.gettags(switches[3]))
+        self.assertEqual([c.itemcget(i,"fill") for i in c.find_withtag("swatch")],list(p.palette))
+        self.assertTrue(c.find_withtag("device"))
+        labels={c.itemcget(i,"text") for i in c.find_all() if c.type(i)=="text"}
+        self.assertTrue({"F11","空格","重新开始"}<=labels)
+        self.click(*map(int,c.coords(switches[3])))
+        self.assertTrue(p.show_fingering)
+
     def test_stage_mouse_and_focus(self):
         p=self.app
         self.click(72,510)

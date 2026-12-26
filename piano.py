@@ -225,7 +225,7 @@ class Piano:
         self.auto_done=False
         self._reset_session_stats()
         if self.stage:
-            self.stage.flow.reset(self.pos)
+            self.stage.reset_motion(self.pos)
             self.stage.reveal()
         self.draw()
         self.schedule_accompaniment()
@@ -365,7 +365,7 @@ class Piano:
         self._reset_session_stats()
         self._reset_rhythm_judge()
         if self.stage:
-            self.stage.flow.reset(self.pos)
+            self.stage.reset_motion(self.pos)
             self.stage.reveal()
         self.draw()
         if self.metronome and self.song:
@@ -419,7 +419,7 @@ class Piano:
             self.start_time=perf_counter()
             self.fresh.clear()
             if self.stage:
-                self.stage.flow.reset(self.pos)
+                self.stage.reset_motion(self.pos)
             self._reset_session_stats()
             self.silence(keep_accompaniment=True)
             self.preview_paused=False
@@ -441,7 +441,7 @@ class Piano:
         self.auto_done=False
         self._reset_session_stats()
         if self.stage:
-            self.stage.flow.reset(pos)
+            self.stage.reset_motion(pos)
             self.stage.reveal()
         self.silence()
         self.preview_paused=False
@@ -487,7 +487,7 @@ class Piano:
         self.auto_group=""
         self.auto_numbers=[]
         if self.stage:
-            self.stage.flow.reset(start)
+            self.stage.reset_motion(start)
             self.stage.reveal()
         self.autoplay_step()
 
@@ -527,7 +527,7 @@ class Piano:
         self.held=set()
         self.pos=self.loop_a
         if self.stage:
-            self.stage.flow.reset(self.pos)
+            self.stage.reset_motion(self.pos)
         self.autoplay_step()
 
     def finish_autoplay(self):
@@ -974,12 +974,17 @@ class Piano:
         self.sound(k,True)
         self.wrong=""
         self.preview_paused=False
+        if not self.song and getattr(self,"stage",None):
+            self.stage.respond(k,0)
         if guided:
             if k in step:
                 self._record_hit(k)
                 self.combo=getattr(self,"combo",0)+1
                 if self.combo>getattr(self,"max_combo",0):
                     self.max_combo=self.combo
+                if getattr(self,"stage",None):
+                    complete=len(step)==1 or self.fresh.union({k}).issuperset(step)
+                    self.stage.respond(step if complete else k,self.combo)
                 if len(step)==1:
                     self.advance_step()
                 else:
