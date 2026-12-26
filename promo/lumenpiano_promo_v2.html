@@ -23,8 +23,7 @@ section.light input{accent-color:#1a73e8}
 #chat #ask{border-bottom-right-radius:.65cqw}
 #reply{position:absolute;top:50%;left:0;display:flex;align-items:center;gap:1.3cqw;transform-origin:5% 85%}
 #chat #answer{background:white;border:1px solid #e6e9ef;border-bottom-left-radius:.65cqw;box-shadow:0 .25cqw .5cqw #3c40430a,0 .7cqw 1.9cqw #3c404312}
-#avatar{width:9.3cqw;height:9.3cqw;flex:none;filter:drop-shadow(0 .3cqw .45cqw #34488218)}
-#eyes{transform-origin:60px 70px}
+#avatar{width:9.3cqw;height:9.3cqw;flex:none;border-radius:50%;object-fit:cover;border:2px solid #ffffff;box-shadow:0 .35cqw 1.1cqw rgba(60,64,67,.18)}
 #prompt{position:absolute;inset:0;pointer-events:none;color:#202124;font-family:"Google Sans",Arial,"Microsoft YaHei",sans-serif}
 #brand{position:absolute;top:23%;width:100%;text-align:center;font-size:3.65cqw;letter-spacing:-.15cqw}
 #brand b{font-weight:600;letter-spacing:-.24cqw;margin-right:.45cqw}
@@ -54,38 +53,7 @@ section.light input{accent-color:#1a73e8}
 <div id="chat" aria-hidden="true" hidden>
  <div id="ask" class="bubble">Gemini，今天不想写作业了，我想弹钢琴。</div>
  <div id="reply">
-  <svg id="avatar" viewBox="0 0 120 120" fill="none">
-   <defs>
-    <linearGradient id="earSheen" x1="0" y1="0" x2=".94" y2=".42">
-     <stop stop-color="#4285f4"/><stop offset=".36" stop-color="#34a853"/><stop offset=".7" stop-color="#fbbc05"/><stop offset="1" stop-color="#ea4335"/>
-    </linearGradient>
-    <linearGradient id="bob" x2=".4" y2="1">
-     <stop stop-color="#738cf9"/><stop offset=".6" stop-color="#4751a6"/><stop offset="1" stop-color="#283576"/>
-    </linearGradient>
-    <clipPath id="portrait"><circle cx="60" cy="62" r="53"/></clipPath>
-   </defs>
-   <circle cx="60" cy="62" r="56" fill="#fff" stroke="#dadce0"/>
-   <circle cx="60" cy="62" r="53" fill="#e2edff"/>
-   <path d="M19 53Q14 7 22 8Q30 6 49 28L72 28Q95 4 100 10Q105 14 101 53" fill="url(#earSheen)" stroke="white" stroke-width="3"/>
-   <path d="M23 43Q20 14 24 15L42 32M79 33L96 16Q99 15 97 44" fill="#ffc4cf"/>
-   <g clip-path="url(#portrait)">
-    <path d="M13 104C24 85 9 56 29 36C44 20 76 19 92 36C111 56 97 82 108 103Q62 135 13 104" fill="url(#bob)"/>
-    <path d="M29 121Q33 98 60 98Q87 98 91 121" fill="#8ab4f8"/>
-    <path d="M43 99Q60 129 77 99" fill="white"/>
-    <path d="M25 66Q26 35 60 35Q94 35 95 66C98 114 22 114 25 66" fill="#fff0e5"/>
-    <path d="M22 85Q10 30 60 26Q108 29 97 87Q87 75 87 60Q69 55 64 42Q61 54 46 59L49 49Q42 61 31 63Q31 76 22 85" fill="url(#bob)"/>
-    <path d="M34 43Q40 37 47 36M52 35L55 34" fill="none" stroke="#b3c7ff" stroke-width="3" stroke-linecap="round"/>
-    <g fill="#ffb5b2"><ellipse cx="37" cy="80" rx="6" ry="3"/><ellipse cx="83" cy="80" rx="6" ry="3"/></g>
-    <g id="eyes">
-     <path d="M36 66Q42 61 48 65M72 65Q78 61 84 66" stroke="#293560" stroke-width="3" stroke-linecap="round" fill="none"/>
-     <g fill="#293560"><ellipse cx="43" cy="70" rx="5.5" ry="7.5"/><ellipse cx="77" cy="70" rx="5.5" ry="7.5"/></g>
-     <g fill="white"><circle cx="45" cy="67" r="2"/><circle cx="79" cy="67" r="2"/></g>
-    </g>
-    <path d="M54 82Q56 87 60 82Q64 87 66 82" stroke="#753f50" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-   </g>
-   <circle cx="97" cy="33" r="13" fill="#fff"/>
-   <path d="M97 22Q98 32 108 33Q98 34 97 44Q96 34 86 33Q96 32 97 22" fill="url(#earSheen)"/>
-  </svg>
+  <img id="avatar" src="gemini_catgirl_avatar.jpg" alt="Gemini 猫娘">
   <div id="answer" class="bubble">准奏喵！已唤醒 5 个 AI 搭档同步开工 ✨</div>
  </div>
 </div>
@@ -688,7 +656,7 @@ function syncChat(time){
  }
  bubble(ask,askAt);bubble(reply,replyAt);
  const blink=smooth(time,2.38,2.45)*(1-smooth(time,2.46,2.55));
- eyes.style.transform='scaleY('+(1-.89*blink)+')'
+ if(eyes) eyes.style.transform='scaleY('+(1-.89*blink)+')'
 }
 function syncPrompt(t){
  stage.classList.toggle('light',t<5.1);
@@ -826,7 +794,6 @@ function render(time){
   })
  }else if(t>intro)showcase(t-intro);
  if(t>5.2&&t<6.3)waterline(t);
- ruler(time,t>=5.95?darkRuler:lightRuler.map((v,i)=>color(v,darkRuler[i],i<2?dusk:smooth(t,5.09,5.16))))
 }
 function showcase(t){
  const lens=camera(t),tint=ice;
