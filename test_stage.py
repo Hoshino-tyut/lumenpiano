@@ -309,6 +309,45 @@ class StageTests(unittest.TestCase):
         self.click(530,665)
         self.assertEqual(p.octave,0)
 
+    def test_settings_columns_with_tracks(self):
+        p=self.app
+        p.prism_demo()
+        self.root.update()
+        with patch.object(p,"open_stats") as report:
+            self.click(974,22)
+            c=p.canvas
+            labels={c.itemcget(i,"text"):c.coords(i) for i in c.find_all() if c.type(i)=="text"}
+            x,y=labels["练习报告与弱项"]
+            self.assertLess(x,labels["MIDI 自动移调（白键适配）"][0])
+            self.assertIn("音轨与合练设置",labels)
+            for left,top,w,h,_ in p.stage.regions:
+                self.assertLessEqual(left+w,1104)
+                self.assertLessEqual(top+h,50+420)
+            self.click(int(x),int(y))
+            report.assert_called_once_with()
+            self.assertIsNone(p.stage.menu)
+
+    def test_combo_and_beat_guides_survive_incremental_paint(self):
+        p=self.app
+        p.select(0)
+        p.paint()
+        c=p.canvas
+        guides=c.find_withtag("beatguide")
+        self.assertTrue(guides)
+        for i in guides:
+            self.assertEqual(c.itemcget(i,"fill"),"#0c204a")
+        for combo,expected in [(1,[]),(2,["连击 x2"]),(3,["连击 x3"]),(0,[])]:
+            p.combo=combo
+            p.paint()
+            labels=[c.itemcget(i,"text") for i in c.find_withtag("counter") if c.type(i)=="text"]
+            self.assertEqual([s for s in labels if s.startswith("连击 x")],expected)
+            self.assertEqual(c.find_withtag("beatguide"),guides)
+        p.combo=4
+        p.pos=len(p.song)
+        p.paint()
+        self.assertFalse(any(c.type(i)=="text" and c.itemcget(i,"text").startswith("连击 x")
+                             for i in c.find_all()))
+
     def test_instrument_and_sustain_controls(self):
         p=self.app
         p.prism_demo()
