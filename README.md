@@ -43,6 +43,12 @@ USB MIDI 输入为可选功能。源码版先运行 `python -m pip install pytho
 
 其他键盘可先启动 OpenRGB 的 SDK 服务器（本机端口 6742），再在「设置 → 音频与硬件 → 灯光后端」选择「OpenRGB 通用」并开启实体键盘灯。逐键提示取决于设备支持，详见[适配你的键盘](docs/ADAPT_YOUR_KEYBOARD.md)。
 
+## 支持与赞助
+
+如果拾光琴让你在电脑键盘上弹出了第一段旋律，欢迎在右上角点一颗 **Star ⭐** 支持！
+
+如果你想请作者喝杯咖啡，助力项目持续适配更多 RGB 键盘与音色，也可以通过页面侧栏 **Sponsor** 或在 Issue / 讨论区留言联系。
+
 ## 开发与旧版
 
 运行 `python -m unittest` 执行测试。[拾光琴-v0.9.png](拾光琴-v0.9.png) 是旧版 Tkinter 界面预览。v1.0 默认入口为 `app_web.py`。
