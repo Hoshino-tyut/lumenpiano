@@ -1,19 +1,27 @@
 import tkinter as tk
 
 from catalog import list_levels, songs_by_level
+from ui_theme import (
+    BACKGROUND as BG,
+    BUTTON,
+    BUTTON_HOVER,
+    CARD,
+    ACCENT,
+    MUTED,
+    STAGE_BACKGROUND,
+    TEXT,
+    make_button,
+    make_card,
+    style_dialog,
+)
 
-BG = "#1c2030"
-CARD = "#112858"
-TEXT = "#eef3ff"
-MUTED = "#ced6f3"
-MINT = "#59ebc7"
-BUTTON = "#39445d"
+MINT = ACCENT
 
 
 def show_catalog_dialog(parent, on_pick):
     """Display the leveled built-in song catalog and invoke on_pick(song)."""
     dialog = tk.Toplevel(parent)
-    dialog.title("扩展曲库 · 分级练习")
+    style_dialog(dialog, "扩展曲库 · 分级练习")
     dialog.resizable(False, False)
     dialog.transient(parent)
     dialog.configure(bg=BG, padx=18, pady=16)
@@ -39,9 +47,17 @@ def show_catalog_dialog(parent, on_pick):
     tabs = tk.Frame(dialog, bg=BG)
     tabs.pack(fill="x", pady=(0, 8))
 
-    body = tk.Frame(dialog, bg=BG)
+    body = make_card(dialog, padx=5, pady=5)
     body.pack(fill="both", expand=True)
-    scroll = tk.Scrollbar(body)
+    scroll = tk.Scrollbar(
+        body,
+        bg=BUTTON,
+        troughcolor=BG,
+        activebackground=ACCENT,
+        bd=0,
+        highlightthickness=0,
+        relief="flat",
+    )
     scroll.pack(side="right", fill="y")
     listbox = tk.Listbox(
         body,
@@ -50,10 +66,12 @@ def show_catalog_dialog(parent, on_pick):
         bg=CARD,
         fg=TEXT,
         selectbackground=MINT,
-        selectforeground="#020e2b",
+        selectforeground=STAGE_BACKGROUND,
         font=("Microsoft YaHei UI", 10),
         borderwidth=0,
-        highlightthickness=0,
+        highlightthickness=1,
+        highlightbackground=CARD,
+        highlightcolor=ACCENT,
         yscrollcommand=scroll.set,
         exportselection=False,
     )
@@ -77,7 +95,7 @@ def show_catalog_dialog(parent, on_pick):
             listbox.activate(0)
 
     for key, label in [("all", "全部")] + [(x["id"], x["label"]) for x in list_levels()]:
-        tk.Radiobutton(
+        tab = tk.Radiobutton(
             tabs,
             text=label,
             value=key,
@@ -87,13 +105,16 @@ def show_catalog_dialog(parent, on_pick):
             bg=BUTTON,
             fg=TEXT,
             selectcolor=MINT,
-            activebackground=MINT,
-            activeforeground="#020e2b",
+            activebackground=BUTTON_HOVER,
+            activeforeground=STAGE_BACKGROUND,
             relief="flat",
             padx=10,
             pady=4,
             font=("Microsoft YaHei UI", 9, "bold"),
-        ).pack(side="left", padx=(0, 6))
+        )
+        tab.pack(side="left", padx=(0, 6))
+        tab.bind("<Enter>", lambda _event, widget=tab: widget.configure(bg=BUTTON_HOVER))
+        tab.bind("<Leave>", lambda _event, widget=tab: widget.configure(bg=BUTTON))
 
     populate()
 
@@ -107,26 +128,17 @@ def show_catalog_dialog(parent, on_pick):
 
     actions = tk.Frame(dialog, bg=BG)
     actions.pack(fill="x", pady=(12, 0))
-    tk.Button(
+    make_button(
         actions,
-        text="关闭",
-        command=dialog.destroy,
-        bg=BUTTON,
-        fg=TEXT,
-        relief="flat",
-        padx=14,
-        pady=5,
+        "关闭",
+        dialog.destroy,
         font=("Microsoft YaHei UI", 9),
     ).pack(side="right")
-    tk.Button(
+    make_button(
         actions,
-        text="开始练习",
-        command=choose,
-        bg=MINT,
-        fg="#020e2b",
-        relief="flat",
-        padx=16,
-        pady=5,
+        "开始练习",
+        choose,
+        primary=True,
         font=("Microsoft YaHei UI", 9, "bold"),
     ).pack(side="right", padx=(0, 8))
 

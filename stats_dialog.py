@@ -1,13 +1,18 @@
 import tkinter as tk
 
 from stats import PracticeStats
-
-
-BG = "#1c2030"
-PANEL = "#112858"
-MUTED = "#ced6f3"
-ACCENT = "#59ebc7"
-BUTTON = "#39445d"
+from ui_theme import (
+    ACCENT,
+    BACKGROUND as BG,
+    BUTTON,
+    CARD as PANEL,
+    MUTED,
+    TEXT,
+    TRACK,
+    make_button,
+    make_card,
+    style_dialog,
+)
 
 
 def _accuracy_color(accuracy):
@@ -25,7 +30,7 @@ class PracticeStatsDialog(tk.Toplevel):
     def __init__(self, parent, stats: PracticeStats):
         super().__init__(parent)
         self.stats = stats
-        self.title("练习报告与弱项热力图")
+        style_dialog(self, "练习报告与弱项热力图")
         self.resizable(False, False)
         self.transient(parent)
         self.configure(bg=BG, padx=20, pady=18)
@@ -44,7 +49,7 @@ class PracticeStatsDialog(tk.Toplevel):
             font=("Microsoft YaHei UI", 10),
         ).pack(anchor="w", pady=(2, 14))
 
-        summary = tk.Frame(self, bg=PANEL, padx=14, pady=12)
+        summary = make_card(self, padx=14, pady=12)
         summary.pack(fill="x")
         sessions = stats._sessions
         self._label(
@@ -58,7 +63,7 @@ class PracticeStatsDialog(tk.Toplevel):
             font=("Microsoft YaHei UI", 12, "bold"),
         ).grid(row=0, column=1, sticky="w")
 
-        recent = tk.Frame(self, bg=BG)
+        recent = make_card(self, padx=12, pady=10)
         recent.pack(fill="x", pady=(14, 0))
         self._label(
             recent, "最近练习", font=("Microsoft YaHei UI", 11, "bold")
@@ -75,9 +80,9 @@ class PracticeStatsDialog(tk.Toplevel):
             recent,
             recent_text,
             bg=PANEL,
-            fg=MUTED if not sessions else "white",
-            padx=10,
-            pady=9,
+            fg=MUTED if not sessions else TEXT,
+            padx=0,
+            pady=5,
             anchor="w",
         ).pack(fill="x")
 
@@ -94,27 +99,21 @@ class PracticeStatsDialog(tk.Toplevel):
 
         footer = tk.Frame(self, bg=BG)
         footer.pack(fill="x", pady=(16, 0))
-        tk.Button(
+        make_button(
             footer,
-            text="关闭",
-            command=self.destroy,
-            relief="flat",
-            padx=16,
-            pady=6,
-            bg=ACCENT,
-            fg="black",
-            activebackground=ACCENT,
+            "关闭",
+            self.destroy,
         ).pack(side="right")
 
     @staticmethod
     def _label(parent, text, **options):
-        options.setdefault("bg", BG)
-        options.setdefault("fg", "white")
+        options.setdefault("bg", parent.cget("bg"))
+        options.setdefault("fg", TEXT)
         options.setdefault("font", ("Microsoft YaHei UI", 10))
         return tk.Label(parent, text=text, **options)
 
     def _add_ranking(self, parent, title, entries, name_field):
-        panel = tk.Frame(parent, bg=PANEL, padx=12, pady=10)
+        panel = make_card(parent, padx=12, pady=10)
         self._label(
             panel, title, font=("Microsoft YaHei UI", 11, "bold")
         ).pack(anchor="w", pady=(0, 7))
@@ -143,7 +142,7 @@ class PracticeStatsDialog(tk.Toplevel):
             ).grid(row=0, column=1, sticky="e")
             row.columnconfigure(0, weight=1)
 
-            track = tk.Frame(row, bg=BUTTON, height=6)
+            track = tk.Frame(row, bg=TRACK, height=6)
             track.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(3, 0))
             track.grid_propagate(False)
             tk.Frame(track, bg=_accuracy_color(accuracy)).place(
