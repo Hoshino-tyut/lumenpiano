@@ -76,7 +76,7 @@ class WebBridge:
             notes = song["notes"]
             groups = notes.split() if " " in notes else notes
             steps = [{k: PITCH[k] for k in group} for group in groups]
-            delays = [60.0 / song["bpm"]] * len(steps)
+            delays = catalog.song_delays(song)
         self._song, self._steps, self._delays, self._shift = song, steps, delays, shift
         self.reset_song()
 
