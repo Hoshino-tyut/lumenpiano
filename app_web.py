@@ -14,6 +14,7 @@ import fingering
 import hand_colors
 import lights
 import midi_import
+import keyboard_adapt
 import musicxml_import
 import openrgb_lights
 import runtime_paths
@@ -116,6 +117,15 @@ class WebBridge:
         self._songs["paste"] = song
         self._load(song)
         return self.get_state()
+
+    def enter_free_play(self):
+        return self.select_song("builtin-自由演奏")
+
+    def get_keyboard_adapt_prompt(self):
+        # Enumeration needs no playback state. Keep it outside the audio lock.
+        devices = keyboard_adapt.detect_hid_keyboards()
+        return dict(prompt=keyboard_adapt.build_adapt_prompt(devices),
+                    device_count=len(devices), devices=devices)
 
     @_locked
     def select_song(self, song_id):
