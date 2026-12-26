@@ -6,6 +6,7 @@ matching the conventional MIDI timeline used by the rest of the app.
 """
 from fractions import Fraction
 from io import BytesIO
+from math import isfinite
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import zipfile
@@ -134,6 +135,7 @@ def _part_names(root):
 
 def _parse_part(part):
     line = {}
+    tempo_map = {}
     divisions = 1
     cursor = Fraction(0)
     last_start = Fraction(0)
@@ -150,6 +152,17 @@ def _parse_part(part):
                     if value <= 0:
                         raise ValueError("MusicXML 文件损坏：divisions 必须大于 0。")
                     divisions = value
+            elif name in ("sound", "direction"):
+                sounds = [item] if name == "sound" else _children(item, "sound")
+                for sound in sounds:
+                    try:
+                        bpm = float(sound.get("tempo", "0"))
+                    except ValueError:
+                        continue
+                    if bpm > 0 and isfinite(bpm):
+                        tempo = 60_000_000 / bpm
+                        if isfinite(tempo) and round(tempo) > 0:
+                            tempo_map[_tick(cursor)] = round(tempo)
             elif name == "backup":
                 value = _duration(item) or 0
                 cursor = max(Fraction(0), cursor - Fraction(value, divisions))
@@ -193,7 +206,10 @@ def _parse_part(part):
                         raise ValueError("MusicXML 文件损坏：alter 不是数字。") from exc
                 midi = max(0, min(127, (octave + 1) * 12 + STEP_SEMITONES[step] + alter))
                 line.setdefault(_tick(start), set()).add(midi)
-    return Melody(line, synchronous=True) if line else None
+    if not line:
+        return None
+    return Melody(line, synchronous=True, ticks_per_beat=TICKS_PER_QUARTER,
+                  tempo_map=tempo_map)
 
 
 def load_musicxml_tracks(path):
