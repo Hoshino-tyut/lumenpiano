@@ -37,6 +37,7 @@ for(const b of all('[data-icon]')) {
   if(b.title) b.setAttribute('aria-label',b.title);
 }
 const tour=$('#tour-dialog');
+const videoPreview=$('#video-preview');
 const panel=$('dialog.glass'), keycaps={}, centers={}, sources=new Map();
 
 let state, api, queue=Promise.resolve(), messageTimer, beatTimer, beatIndex=0;
@@ -102,7 +103,7 @@ function startDrums() {
   clearInterval(drumTimer);
   drumIndex=0;
   if(!drumStyle) return;
-  const hit=()=>!tour.open && api.trigger_drum_step(drumStyle,drumIndex++).catch(err=>notify(err.message));
+  const hit=()=>!tour.open && !videoPreview.open && api.trigger_drum_step(drumStyle,drumIndex++).catch(err=>notify(err.message));
   hit();
   drumTimer=setInterval(hit,30000/state.bpm/state.speed);
 }
@@ -124,7 +125,7 @@ $('#arp').onclick=()=>{
 // MidiInputListener reads the port in the background. Allow at most one
 // pending poll so an idle WebView never builds a backlog of input calls.
 setInterval(async()=>{
-  const paused=tour.open || panel.open || document.hidden || autoPlaying;
+  const paused=tour.open || panel.open || videoPreview.open || document.hidden || autoPlaying;
   if(polling || !(state?.midi_in || (!paused && state?.ticking))) return;
   polling=true;
   await call('tick',paused);
@@ -168,6 +169,7 @@ function render(data) {
   targetTime=s.due_in==null?null:performance.now()+s.due_in*1000;
   if(!old) {
     makeKeys();
+    $('#record-video').disabled=false;
     suggestSoundFont(s.audio_backend);
   }
   if(!old || s.song_id!==old.song_id || s.pos<old.pos) travel=0;
@@ -237,7 +239,7 @@ function render(data) {
   if(!old || old.metronome!==s.metronome || tempoChanged) {
     clearInterval(beatTimer);
     beatIndex=0;
-    if(s.metronome) beatTimer=setInterval(()=>!tour.open && api.beat(beatIndex++%4===0),60000/s.bpm/s.speed);
+    if(s.metronome) beatTimer=setInterval(()=>!tour.open && !videoPreview.open && api.beat(beatIndex++%4===0),60000/s.bpm/s.speed);
   }
 }
 function stopAutoplay() {
@@ -393,7 +395,7 @@ function typing(target) {
 }
 const welcomeBackdrop=$('#welcome-backdrop');
 window.onkeydown=e=>{
-  if(tour.open) return;
+  if(tour.open || videoPreview.open) return;
   if(e.code==='Escape'&&!welcomeBackdrop.hidden){closeWelcome();return}
   if(e.repeat || e.ctrlKey || e.altKey || e.metaKey || panel.open || !welcomeBackdrop.hidden) return;
   if(e.code==='F11'){

@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="style.css">
 <script defer src="app.js"></script>
 <script defer src="score.js"></script>
+<script defer src="video-audio.js"></script>
+<script defer src="video.js"></script>
 <script defer src="ocean.js"></script>
 </head>
 <body>
@@ -25,12 +27,24 @@
   <button class="pill" id="pill-mode" data-call="toggle_rhythm_mode" title="节奏模式 · 点击切换，会重新开始">等待</button>
   <button class="pill" id="pill-hand" data-call="cycle_hand_mode" title="练习手别 · 点击切换，会重新开始">双手</button>
   <button class="pill" id="pill-sheet" title="同步乐谱 · 点击切换 关闭 / 简谱 / 五线谱（快捷键 F8）">乐谱</button>
+  <div id="video-tools" role="group" aria-label="演奏视频">
+    <button id="record-video" title="录制演奏视频" aria-pressed="false" disabled><i></i><span>录视频</span></button>
+    <button id="video-options" popovertarget="video-settings" aria-label="录制设置" title="录制设置"></button>
+  </div>
   <button class="pill hot" id="pill-loop" data-call="clear_loop" title="A–B 循环中 · 点击清除" hidden></button>
   <div class="score" hidden><div>准确率<strong id="accuracy">—</strong></div><div>连击<strong id="combo">0</strong></div></div>
   <button id="tours" data-icon="compass" title="玩法引导" aria-haspopup="dialog">玩法引导</button>
   <button class="ico" data-panel="stats" data-icon="stats" title="统计与成就"></button>
   <button class="ico" data-panel="settings" data-icon="settings" title="设置"></button>
 </header>
+<div id="video-settings" class="glass" popover>
+  <strong>录制设置</strong>
+  <label>清晰度<select id="video-size"><option value="720">720p</option><option value="1080">1080p</option></select></label>
+  <label>拾光琴 LumenPiano 水印<input type="checkbox" id="video-mark" checked></label>
+  <label>跟随乐谱显示 · F8<input type="checkbox" id="video-sheet" checked></label>
+  <small>本地合成琴声，不录麦克风。音色可能与现场不同。</small>
+  <button id="last-video" hidden>预览上次录制</button>
+</div>
 <div id="sheet" class="glass" hidden>
   <button id="sheet-cycle" title="切换同步乐谱 · F8"></button>
   <svg role="img" aria-label="同步乐谱"></svg>
@@ -135,6 +149,11 @@
 </dialog>
 <dialog id="tour-dialog" aria-label="玩法引导">
   <iframe title="玩法引导"></iframe>
+</dialog>
+<dialog id="video-preview" class="glass" aria-labelledby="video-title">
+  <div class="title"><h2 id="video-title">演奏预览</h2><button data-icon="close" title="关闭预览"></button></div>
+  <video controls playsinline preload="metadata"></video>
+  <div class="video-foot"><small></small><a download>下载 WebM</a></div>
 </dialog>
 <div id="welcome-backdrop" hidden>
   <section id="welcome" class="glass" role="dialog" aria-modal="true" aria-labelledby="welcome-title">

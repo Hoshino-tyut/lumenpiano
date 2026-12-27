@@ -32,6 +32,7 @@ function resize() {
     const r=b.getBoundingClientRect();
     centers[k]=r.x+r.width/2;
   }
+  performanceVideo.invalidateKeys();
 }
 window.onresize=resize;
 function spawn(x,y,cloud,trail=false) {
@@ -202,6 +203,7 @@ function frame(now) {
   plume(dt,t);
   falling(t,dt);
   requestAnimationFrame(frame);
+  performanceVideo.draw(now);
 }
 resize();
 requestAnimationFrame(frame);

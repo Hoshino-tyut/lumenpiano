@@ -90,6 +90,7 @@ class WebBridge:
             if soundfont_path and audio.backend_name.lower() == "tinysoundfont":
                 self._soundfont = Path(soundfont_path).name
         self._audio = audio
+        self._video_events = None
         self._light_backend = "t88"
         self._lights = None
         self._ambient = self._sustain = self._auto = self._metro = False
@@ -164,6 +165,7 @@ class WebBridge:
         self._midi_keys.clear()
         self._audio.all_notes_off()
         self._audio.set_sustain(self._sustain)
+        self._video_event("reset", self._sustain)
         self._held.clear()
         self._direct_pitches.clear()
         self._fresh = set()
@@ -351,7 +353,7 @@ class WebBridge:
         player = self._player(step)
         for key, pitch in step.items():
             if demo or key not in player:
-                self._pulse(pitch, duration * .85)
+                self._pulse(pitch, duration * .85, key)
         # Keep absolute deadlines across hits so timing errors never accumulate.
         origin = self._due if self._due is not None and (self._rhythm or not player) else now
         self._due = None if demo else origin + duration
@@ -441,7 +443,7 @@ class WebBridge:
         self._demo_pos = None
         for pitch in tuple(self._voices):
             if not self._pitch_held(pitch):
-                self._audio.note_off(pitch)
+                self._release_note(pitch)
         self._cancel_voices()
         return self._state()
 
@@ -452,11 +454,61 @@ class WebBridge:
             self._advance(monotonic(), demo=True)
         return self._state()
 
+    # All emitters, including timer callbacks and the looper, hold _lock.
+    # Mirror actual pitches (which may differ from the key's default octave)
+    # without touching the audio device or serializing samples across the bridge.
+    def _video_event(self, kind, *args):
+        if self._video_events is not None:
+            # A suspended or reloaded WebView must not leave an unbounded queue.
+            if len(self._video_events) >= 4096:
+                self._video_events = None
+                return
+            self._video_events.append((monotonic(), kind, *args))
+
+    def _video_note(self, pitch, key=None, channel=0):
+        program = self._loop_program if channel else PROGRAMS[self._program][0]
+        self._video_event("on", pitch, channel, program, key or MIDI_KEYS[pitch])
+
+    def _video_snapshot(self):
+        self._video_event("reset", self._sustain)
+        held = {pitch: key for key, pitch in self._held.items()}
+        for pitch in self._direct_pitches.union(held, self._voices):
+            self._video_note(pitch, held.get(pitch))
+        if self._loop.mode == "playing":
+            for pitch in self._loop.active:
+                self._video_note(pitch, channel=LOOP_CHANNEL)
+
+    @_locked
+    def video_events(self, action="read"):
+        """Drain once per batch. Never queue audio events outside a take."""
+        if action == "start":
+            self._video_events = []
+            self._video_snapshot()
+        if self._video_events is None:
+            return dict(now=monotonic(), events=[], inactive=True)
+        events = self._video_events
+        self._video_events = None if action == "stop" else []
+        return dict(now=monotonic(), events=events)
+
+    def _play_note(self, pitch, key=None):
+        self._audio.note_on(pitch)
+        self._video_note(pitch, key)
+
+    def _release_note(self, pitch):
+        self._audio.note_off(pitch)
+        self._video_event("off", pitch, 0)
+
+    def _drum(self, note, velocity):
+        self._audio.drum_hit(note, velocity)
+        self._video_event("drum", note, velocity)
+
     def _loop_note(self, pitch, down):
         if down:
             self._audio.note_on(pitch, channel=LOOP_CHANNEL)
+            self._video_note(pitch, channel=LOOP_CHANNEL)
         else:
             self._audio.note_off(pitch, channel=LOOP_CHANNEL)
+            self._video_event("off", pitch, LOOP_CHANNEL)
 
     def _start_loop(self):
         # One cancellable worker per playback, independent of UI polling or drum timers.
@@ -510,7 +562,7 @@ class WebBridge:
         if type(midi_note) is not int or not 0 <= midi_note <= 127:
             return
         if not self._pitch_held(midi_note):
-            self._audio.note_on(midi_note)
+            self._play_note(midi_note)
         self._loop.capture(monotonic(), midi_note, True)
         self._direct_pitches.add(midi_note)
 
@@ -522,7 +574,7 @@ class WebBridge:
         if not self._pitch_held(midi_note):
             self._loop.capture(monotonic(), midi_note, False)
             if midi_note not in self._voices:
-                self._audio.note_off(midi_note)
+                self._release_note(midi_note)
 
     @_locked
     def key_down(self, key):
@@ -534,7 +586,7 @@ class WebBridge:
         step = self._player(self._current())
         pitch = self._current().get(k, KEYBOARD[k])
         if not self._pitch_held(pitch):
-            self._audio.note_on(pitch)
+            self._play_note(pitch, k)
         self._loop.capture(now, pitch, True)
         self._held[k] = pitch
         self._wrong = ""
@@ -577,7 +629,7 @@ class WebBridge:
             if not self._pitch_held(pitch):
                 self._loop.capture(monotonic(), pitch, False)
                 if pitch not in self._voices:
-                    self._audio.note_off(pitch)
+                    self._release_note(pitch)
             if not self._rhythm:
                 self._fresh.discard(k)
             if k == self._wrong:
@@ -602,18 +654,18 @@ class WebBridge:
         self._timers.clear()
         self._voices.clear()
 
-    def _pulse(self, pitch, duration):
+    def _pulse(self, pitch, duration, key=None):
         # A previous pad release must never silence a newer or held note.
         token = object()
         self._voices[pitch] = token
         if not self._pitch_held(pitch):
-            self._audio.note_on(pitch)
+            self._play_note(pitch, key)
 
         def release():
             if self._voices.get(pitch) is token:
                 del self._voices[pitch]
                 if not self._pitch_held(pitch):
-                    self._audio.note_off(pitch)
+                    self._release_note(pitch)
         self._later(duration, release)
 
     @_locked
@@ -631,7 +683,7 @@ class WebBridge:
     @_locked
     def trigger_drum_step(self, style, step_idx):
         for note, velocity in freestyle.drum_step(style, step_idx):
-            self._audio.drum_hit(note, velocity)
+            self._drum(note, velocity)
 
     def _stop_midi(self):
         listener, self._midi = self._midi, None
@@ -686,6 +738,8 @@ class WebBridge:
                 return dict(self._state(), error="无法加载 SoundFont，已保留原音源。请检查 .sf2 文件和音频设备")
             self._cancel_voices()
             previous, self._audio = self._audio, candidate
+            if self._video_events is not None:
+                self._video_snapshot()
             self._soundfont = Path(path).name
             try:
                 previous.all_notes_off()
@@ -787,6 +841,7 @@ class WebBridge:
     def toggle_sustain(self):
         self._sustain = not self._sustain
         self._audio.set_sustain(self._sustain)
+        self._video_event("sustain", self._sustain)
         return self._state()
 
     @_locked
@@ -797,7 +852,7 @@ class WebBridge:
     @_locked
     def beat(self, accent):
         if self._metro:
-            self._audio.drum_hit(76 if accent else 77, 96 if accent else 68)
+            self._drum(76 if accent else 77, 96 if accent else 68)
 
     @_locked
     def toggle_fingering(self):
@@ -845,6 +900,7 @@ class WebBridge:
     @_locked
     def close(self):
         self._closed = True
+        self._video_events = None
         self._loop_stop.set()
         self._loop = Looper()
         try:
@@ -860,6 +916,8 @@ class WebBridge:
 
 def main(soundfont_path=None):
     import webview
+    # WebView2 cancels even local blob downloads unless explicitly enabled.
+    webview.settings["ALLOW_DOWNLOADS"] = True
 
     def pick():
         paths = window.create_file_dialog(
