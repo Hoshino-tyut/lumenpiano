@@ -1,114 +1,189 @@
-# LumenPiano · 拾光琴 v1.0
+# LumenPiano · 拾光琴
 
-在 Windows 上用电脑键盘弹钢琴。基于 WebView2 的 **Obsidian-Crystal Grand Piano（黑曜水晶三角钢琴）** 视图把 26 个字母排成一列白键，黑键支持鼠标点击及 `1–5 / 6–0 / - =` 快捷键直接弹奏。跟着瀑布落音练习，或按 F11 全屏演奏。
+**把电脑键盘变成一台会发光的钢琴。** 在 Windows 上用 A–L、Q–P、Z–M 三排字母键弹奏，跟着瀑布落音练习，导入自己的 MIDI / MusicXML，还能把演奏录成带声音的 WebM 视频。
 
-> 🎬 **30 秒交互式产品演示动画**：下载仓库后直接用浏览器打开 [promo/lumenpiano_promo_v2.html](promo/lumenpiano_promo_v2.html)（含 6 种乐器连切、双层水晶钢琴 + 实体 RGB 键盘同步亮灯与蓝眼泪流体特效）。
+**Turn your computer keyboard into a glowing piano.** Play with the letter keys on Windows, follow falling notes, import your own MIDI / MusicXML, and record your performance as a WebM video with sound.
 
-## 同步乐谱
+[简体中文](#简体中文) · [English](#english) · [MIT License](LICENSE)
 
-在 **设置 → 练习 → 同步乐谱** 选择关闭、简谱或五线谱。练习时按 **F8** 循环切换，也可以点击谱带左侧的谱名。首次使用默认关闭，重启后保留上次选择。
+![拾光琴：瀑布落音与跟弹引导](docs/demo-preview.png)
 
-- 蓝色代表左手，橙色代表右手。发光框标出待弹音组，演示时跟随正在演奏的音组。单手练习时，自动伴奏声部会变淡。
-- 简谱采用固定调（1=C），上下点表示八度，同列音符一起弹。五线谱使用高音谱号和加线。谱带按音组排列，时值跟随瀑布落音和播放速度。导入 MIDI 后按实际演奏音高显示，升降号采用常用拼写（♯1、♭3、♯4、♯5、♭7）。
-- 自由演奏时谱带自动隐藏。按 **F11** 进入全屏，指针静止 3 秒后顶栏与谱带一起淡出，移动指针即可唤回。
+---
 
-![Edge 实拍：晨光双手练习中的五线谱与瀑布落音](docs/score-preview.png)
+## 简体中文
 
-## 玩法引导
+### 为什么试试拾光琴
 
-双击 `拾光琴Web版.cmd`，在顶栏点 **玩法引导**（窄窗口显示指南针图标）。也可以[下载单文件教程](docs/interactive-demo.html)，在 GitHub 文件页点 **Download raw file**，保存后断网双击打开。
+- 没有 MIDI 键盘，也能用普通电脑键盘弹出一段旋律。
+- 不想注册、不想装一堆软件：下载便携版，解压就能弹。
+- 练习不只是“对或错”：等待模式熟悉音序，闯关模式练节奏，统计页告诉你哪些键最容易错。
 
-| 玩法 | 跟着高亮区域操作 |
+### 最快上手（免安装 Python）
+
+1. 打开 [Releases](https://github.com/Hoshino-tyut/lumenpiano/releases)，下载 **LumenPiano-v1.0.0-win64.zip**。
+2. **完整解压**整个文件夹（不要在压缩包里直接运行，也不要单独挪走 exe）。
+3. 双击 `LumenPiano.exe`。如果提示缺少 Microsoft Edge WebView2 运行时，按[微软官方页面](https://developer.microsoft.com/microsoft-edge/webview2/)安装后重试。
+4. 按 **A** 试音，或点 **曲库 → 晨光 → 演示** 看一遍自动演奏。
+
+> 如果 Windows SmartScreen 提示“已保护你的电脑”，请先确认下载来源；确认可信后再选“更多信息 → 仍要运行”。详见[便携版说明](packaging/README.txt)。
+
+### 从源码运行
+
+需要 Windows、Python 3.13（安装时勾选加入 PATH）和 WebView2 运行时。
+
+```powershell
+git clone https://github.com/Hoshino-tyut/lumenpiano.git
+cd lumenpiano
+python -m pip install -r requirements.txt
+```
+
+然后双击 `start.cmd`。
+
+### 30 秒看懂怎么玩
+
+点顶栏 **玩法引导**，里面有 4 套跟着高亮区域操作的互动教程。也可以下载 [docs/interactive-demo.html](docs/interactive-demo.html)，断网双击打开。
+
+| 引导 | 你会学会 |
 | --- | --- |
-| 左手入门 · 5 步 | 在「曲库」选《晨光》，点「双手」切到「左手」，试用「演示」和「停止」。 |
-| 练习神器 · 5 步 | 把顶栏的「1×」调到「0.75×」，在「设置」的「练习」页打开「节拍器」。 |
-| 导入 MIDI 与换音色 · 5 步 | 从「曲库」底部的「导入乐谱 · MIDI / MusicXML」开始，切到「八音盒」，在「音频与硬件」开启「延音踏板」。 |
-| 节奏闯关与弱项报告 · 4 步 | 点「等待」切到「闯关」，了解 T88 实体灯联动，在「统计与成就」查看「弱项键位 · 失误率」。 |
+| 左手入门 | 选《晨光》，切到左手，用演示和停止 |
+| 练习神器 | 调慢速度，打开节拍器 |
+| 导入 MIDI 与换音色 | 导入乐谱，切换八音盒，打开延音踏板 |
+| 节奏闯关与弱项报告 | 从等待切到闯关，查看弱项键位 |
 
-引导使用 ClickHere 聚光灯和真实界面截图，无声模拟操作。示例乐谱和报告已内置，不会读取你的 MIDI 文件或写入练习记录。进入引导会停止自动演示，暂停计时。
+### 核心特性
 
-用 `Tab` 和 `Enter` 选择卡片，按 `←` / `→` 切换步骤，`F` 切换聚焦和全景，`R` 重玩。「全部玩法」返回玩法卡片。软件内按 `Esc` 或点「返回弹琴」退出，离线版按 `Esc` 回到卡片列表。
+- **电脑键盘当钢琴**：白键按 `ZXCVBNM`、`ASDFGHJKL`、`QWERTYUIOP` 排列，覆盖 C3 到 G6；黑键可用鼠标点击或快捷键弹奏。
+- **瀑布落音练习**：等待 / 闯关两种节奏模式，双手、左手、右手切换，可调 0.25×–2× 速度。
+- **同步乐谱**：按 **F8** 在关闭、简谱、五线谱之间切换，蓝色左手、橙色右手。
+- **导入乐谱**：支持 MIDI、MusicXML，也能粘贴字母谱或数字简谱直接开弹。
+- **6 种音色**：钢琴、电钢琴、八音盒、管风琴、弦乐、吉他；可加载自己的 SoundFont（`.sf2`）。
+- **自由演奏与循环录音**：打开鼓点和弦垫伴奏，用 Looper 录一段和弦循环再叠主旋律。
+- **演奏视频**：一键录制 720p / 1080p WebM，本机合成琴声，不需要麦克风或 FFmpeg。
+- **实体键盘灯（可选）**：有线 T88 或兼容 OpenRGB 的键盘可以亮起下一个要弹的键，默认关闭。
+- **统计与成就**：记录练习情况和弱项键位。
 
-[![拾光琴 Web 版玩法引导中心](docs/guide-center-preview.png)](docs/interactive-demo.html)
+![晨光双手练习中的五线谱与瀑布落音](docs/score-preview.png)
 
-修改 `web_ui/guides/` 下的播放器、步骤或截图后，运行 `python build_guides.py` 更新离线单文件。
+<!-- 建议补充：一段 10–20 秒 GIF，展示瀑布落音 → 按键 → 琴键发光；再补一张自由演奏 + Looper 的截图。 -->
 
-## 三步启动源码版
+### 常用按键
 
-1. 下载并解压[项目源码](https://github.com/Hoshino-tyut/lumenpiano)。准备 Python 3.13（含 Tk，安装时勾选加入 PATH）和 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)。
-2. 在解压后包含 `start.cmd` 的目录打开终端，运行 `python -m pip install -r requirements.txt`。
-3. 双击 `start.cmd` 启动 `app_web.py`。按下 A 试音，或点「曲库 → 晨光」再点「演示」。
-
-下载的是便携版？完整解压文件夹后运行 `LumenPiano.exe`，无需安装 Python。详见[便携版说明](packaging/README.txt)。
-
-## 自由演奏 · Free Play
-
-点击底部「自由演奏」。从低到高依次是 `ZXCVBNM`、`ASDFGHJKL`、`QWERTYUIOP`，覆盖 C3 到 G6。按住多个字母可以弹和弦。点击 A 和 S 之间的黑键即可弹 C♯4，松开即释放。
-
-点「伴奏」打开鼓点与和弦垫。偏好三排键位时，在「设置 → 练习 → 琴键视图」切换到电脑键盘。
-
-### 循环录音 · Looper（Web 版）
-
-1. 在底栏点「循环录音」。红点开始脉冲，计时精确到 0.1 秒。弹一段和弦或低音，开头和结尾的留白也会录入。
-2. 在下一轮的第一拍点「结束并循环」。乐句立即按原速重复，现场弹的主旋律不会写回循环。循环保留结束录制时的音色，可以另选音色弹主旋律。
-3. 点「暂停循环」后可从原位置恢复。点「清空」可重新录制，空录音自动回到待录状态。
-
-录音仅在内存中保存按键和松键事件，支持电脑键盘、屏幕琴键及 USB MIDI 输入。鼓点、和弦垫和延音踏板操作不写入循环。重新开始、切换曲目或关闭窗口会清除录音并停音。
-
-### 演奏视频 · WebM（Web 版）
-
-1. 点顶栏「录视频」右侧的小箭头，可选 720p（默认）或 1080p、拾光琴水印和同步乐谱。录制时也能按 F8 切换简谱、五线谱或关谱。
-2. 点「录视频」，首次使用等「准备中」变成红点计时再开始弹奏。画面为 16∶9 横屏，保留落键、水波和琴键高亮，隐藏操作栏。录制时请保持窗口可见，最小化会提前结束录制。
-3. 再点计时按钮停止，在预览里播放或点「下载 WebM」保存。关掉预览后，可在录制设置里重新打开上一次录制。仅在内存里保留最近一段，请在下一段录完或退出前保存。
-
-视频在本机生成，目标 30 帧/秒，实际帧率随设备负载变化。音轨按 Python 引擎的音符事件用 Web Audio 合成，包含现场琴键、演示、Looper、伴奏和节拍器。音色与 WinMM 或自选 SoundFont 有差异。无需麦克风、系统录音权限或额外安装 FFmpeg。
-
-## 导入曲目的精确黑键
-
-Web 版导入 MIDI / MusicXML 时自动匹配 26 个白键与 18 个黑键。含黑键的曲目中，点击高亮黑键或按对应快捷键即可计分，瀑布和同步乐谱（F8）随之推进。纯白键曲目中黑键仍可试音。桌面 Tk 版保留原来的困难模式键位，可在「困难 → 设置 → 演奏与显示」开启「精确黑键（导入曲目）」。
-
-| 快捷键（从左到右） | 对应音高 |
+| 按键 | 作用 |
 | --- | --- |
-| `, . / ; '` | C♯3、D♯3、F♯3、G♯3、A♯3 |
-| `1 2 3 4 5` | C♯4、D♯4、F♯4、G♯4、A♯4 |
-| `6 7 8 9 0` | C♯5、D♯5、F♯5、G♯5、A♯5 |
-| `- = [` | C♯6、D♯6、F♯6 |
+| `A`–`L` 等字母键 | 弹奏白键 |
+| `,` `.` `/` `;` `'` / `1`–`5` / `6`–`0` / `-` `=` `[` | 弹奏黑键（从 C♯3 到 F♯6，导入曲目时使用） |
+| `F8` | 切换同步乐谱 |
+| `F11` | 全屏演奏 |
 
-超出 C3–G6 的音优先借用同名音的其他八度键位。和弦中若同名键位已占满，会分配其他空闲键。发声和乐谱保留实际音高。需要原调时请关闭自动移调。实体键盘灯光仍仅覆盖 26 个字母键。
+### 目录结构
 
-## 粘贴即弹 · Paste-to-Play
+```text
+lumenpiano/
+├─ app_web.py            # Web 版入口（pywebview + WebView2）
+├─ web_ui/               # 界面、瀑布落音、乐谱、视频录制、玩法引导
+├─ piano.py              # 旧版 Tk 桌面界面与基础乐理数据
+├─ midi_import.py        # MIDI 导入
+├─ musicxml_import.py    # MusicXML / MXL 导入
+├─ text_score.py         # 粘贴字母谱 / 简谱
+├─ synth.py              # SoundFont / Windows MIDI 音源
+├─ looper.py             # 循环录音
+├─ lights.py             # T88 实体灯
+├─ openrgb_lights.py     # OpenRGB 灯光后端
+├─ assets/  *.mid        # 示例曲目
+├─ docs/                 # 截图、离线互动教程、键盘适配说明
+├─ promo/                # 产品演示动画页面
+└─ packaging/            # 便携版说明
+```
 
-打开「曲库」，展开「粘贴字母谱 / 简谱」，粘贴乐谱后点「立刻开弹」。
+### 开发
 
-- 字母谱按屏幕键位输入。只要出现数字 1–7 就会进入简谱模式，请先去掉小节编号。
-- 数字简谱以 1 为 C，方括号表示同时按下，例如 `[135]`。单独的 `-` 延长一拍。
+```powershell
+python -m unittest
+```
 
-也可以从曲库导入 MIDI 或 MusicXML，或点击「从 MP3 / 音频转 MIDI（Basic Pitch ↗）」将喜欢的音频转为 `.mid` 后导入。用「等待」熟悉音序，再切换「闯关」练节奏。需要反复练一段时，在「设置 → 练习」设置 A、B 两个循环点。
+### 许可
 
-## 多乐器音色与 MIDI 输入
+[MIT](LICENSE)。`transport.py` 复用了 Hoshino 的 T88 Agent Light 有线通信代码。
 
-顶栏「音色」一键切换 **6 种乐器**：**钢琴、电钢琴、八音盒、管风琴、弦乐、吉他**，随时切换不同曲风。
+如果拾光琴让你弹出了第一段旋律，欢迎点一颗 Star ⭐。
 
-将可信的 SoundFont 文件（`.sf2`）放进程序旁的 `soundfonts/` 文件夹，重启自动加载。也可在「设置 → 音频与硬件 → 加载 SoundFont 音色」直接选文件。下方会显示当前音源。
+---
 
-启动时依次查找程序目录、工作目录和 `%APPDATA%\ShiguangPiano` 下的 `soundfonts/`。同一目录优先选用 `GeneralUser*.sf2`，其余按文件名排序。未找到可用音色时尝试 Windows MIDI（WinMM）。若显示「静音」，请检查音频输出设备并加载可用的音色文件。
+## English
 
-USB MIDI 输入为可选功能。源码版先运行 `python -m pip install python-rtmidi`，接好设备后在「设置 → 音频与硬件」开启「USB MIDI 输入」。
+### Why LumenPiano
 
-## 实体键盘灯
+- Play a melody on an ordinary computer keyboard, no MIDI keyboard required.
+- No account and no installer: download the portable build, unzip, and play.
+- Practice goes beyond right or wrong: Wait mode teaches the note order, Challenge mode trains rhythm, and the stats page shows which keys you miss most.
 
-灯光默认关闭。连接有线 T88 后，点击「实体灯」开启跟弹提示。遇到占用时请先退出其他灯控软件。关闭灯光不影响演奏。
+### Quick start (no Python needed)
 
-其他键盘可先启动 OpenRGB 的 SDK 服务器（本机端口 6742），再在「设置 → 音频与硬件 → 灯光后端」选择「OpenRGB 通用」并开启实体键盘灯。逐键提示取决于设备支持，详见[适配你的键盘](docs/ADAPT_YOUR_KEYBOARD.md)。
+1. Open [Releases](https://github.com/Hoshino-tyut/lumenpiano/releases) and download **LumenPiano-v1.0.0-win64.zip**.
+2. **Extract the whole folder.** Do not run it from inside the zip, and do not move the exe out on its own.
+3. Double-click `LumenPiano.exe`. If it reports a missing Microsoft Edge WebView2 Runtime, install it from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) and try again.
+4. Press **A** to hear a note, or click **曲库 (Library) → 晨光 → 演示 (Demo)** to watch a song play itself.
 
-## 支持与赞助
+> If Windows SmartScreen says it protected your PC, check where the download came from first. Only if you trust it, choose "More info" → "Run anyway". See the [portable build notes](packaging/README.txt) (Chinese).
 
-如果拾光琴让你在电脑键盘上弹出了第一段旋律，欢迎在右上角点一颗 **Star ⭐** 支持！
+The interface is currently in Chinese. The button names above are given with English glosses to help you find them.
 
-如果你想请作者喝杯咖啡，助力项目持续适配更多 RGB 键盘与音色，也可以通过页面侧栏 **Sponsor** 或在 Issue / 讨论区留言联系。
+### Run from source
 
-## 开发与旧版
+Requires Windows, Python 3.13 (added to PATH) and the WebView2 Runtime.
 
-运行 `python -m unittest` 执行测试。[拾光琴-v0.9.png](拾光琴-v0.9.png) 是旧版 Tkinter 界面预览。v1.0 默认入口为 `app_web.py`。
+```powershell
+git clone https://github.com/Hoshino-tyut/lumenpiano.git
+cd lumenpiano
+python -m pip install -r requirements.txt
+```
 
-本项目采用 [MIT 许可](LICENSE)。`transport.py` 复用 Hoshino 的 T88 Agent Light 有线通信代码。
+Then double-click `start.cmd`.
+
+### Features
+
+- **Keyboard as piano**: white keys follow `ZXCVBNM`, `ASDFGHJKL`, `QWERTYUIOP`, covering C3 to G6. Black keys can be clicked or played with shortcut keys.
+- **Falling-note practice**: Wait and Challenge rhythm modes, both / left / right hand practice, speed from 0.25× to 2×.
+- **Synced score**: press **F8** to cycle off, numbered notation and staff notation. Left hand is blue, right hand is orange.
+- **Import songs**: MIDI and MusicXML, or paste letter notation or numbered notation and play right away.
+- **6 instruments**: piano, electric piano, music box, organ, strings, guitar. You can load your own SoundFont (`.sf2`).
+- **Free play and looper**: add drum and chord-pad backing, record a chord loop, then play a melody over it.
+- **Performance video**: one click records a 720p or 1080p WebM with locally synthesized sound. No microphone or FFmpeg needed.
+- **Physical keyboard lights (optional)**: a wired T88 or an OpenRGB-compatible keyboard can light up the next key. Off by default.
+- **Stats and achievements**: practice history and your weakest keys.
+
+![Staff notation and falling notes during two-hand practice](docs/score-preview.png)
+
+<!-- Suggested: a 10–20 s GIF of falling notes, key presses and glowing keys, plus one screenshot of free play with the looper. -->
+
+### Project layout
+
+```text
+lumenpiano/
+├─ app_web.py            # Web edition entry point (pywebview + WebView2)
+├─ web_ui/               # UI, falling notes, score strip, video recording, guided tours
+├─ piano.py              # Legacy Tk desktop UI and note data
+├─ midi_import.py        # MIDI import
+├─ musicxml_import.py    # MusicXML / MXL import
+├─ text_score.py         # Pasted letter / numbered notation
+├─ synth.py              # SoundFont / Windows MIDI audio
+├─ looper.py             # Note looper
+├─ lights.py             # T88 keyboard lights
+├─ openrgb_lights.py     # OpenRGB lighting backend
+├─ assets/  *.mid        # Sample songs
+├─ docs/                 # Screenshots, offline interactive guide, keyboard adaptation notes
+├─ promo/                # Product demo animation pages
+└─ packaging/            # Portable build notes
+```
+
+### Development
+
+```powershell
+python -m unittest
+```
+
+### License
+
+[MIT](LICENSE). `transport.py` reuses wired-communication code from Hoshino's T88 Agent Light.
+
+If LumenPiano helped you play your first melody on a computer keyboard, a Star ⭐ is appreciated.
